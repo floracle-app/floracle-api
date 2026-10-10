@@ -2,18 +2,17 @@ package com.floracle.floracleapi.service;
 
 import com.floracle.floracleapi.model.Plant;
 import com.floracle.floracleapi.repository.PlantRepository;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class PlantService {
 
     private final PlantRepository plantRepository;
 
-    @Autowired
     public PlantService(PlantRepository plantRepository){
         this.plantRepository = plantRepository;
     }
@@ -22,15 +21,15 @@ public class PlantService {
         return plantRepository.findAll();
     }
 
-    public Optional<Plant> findById(String id){
+    public Optional<Plant> findById(UUID id){
         return plantRepository.findById(id);
     }
 
     public Plant createPlant(Plant plant){
-        Optional<Plant> existingPlant = this.findById(plant.getPlantId());
-        return existingPlant.orElseGet(() -> plantRepository.save(plant));
-
+        if (plant.getId() != null) {
+            Optional<Plant> existingPlant = this.findById(plant.getId());
+            if (existingPlant.isPresent()) return existingPlant.get();
+        }
+        return plantRepository.save(plant);
     }
-
-
 }

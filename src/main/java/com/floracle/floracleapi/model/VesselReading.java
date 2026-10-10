@@ -27,7 +27,7 @@ public class VesselReading {
     private Integer soilMoisture;
 
     @Column(name = "soil_temp")
-    private Double soilTemp;
+    private java.math.BigDecimal soilTemp;
 
     @Column(name = "reading_type")
     private String readingType;
@@ -43,8 +43,8 @@ public class VesselReading {
     public Integer getSoilMoisture() { return soilMoisture; }
     public void setSoilMoisture(Integer soilMoisture) { this.soilMoisture = soilMoisture; }
 
-    public Double getSoilTemp() { return soilTemp; }
-    public void setSoilTemp(Double soilTemp) { this.soilTemp = soilTemp; }
+    public java.math.BigDecimal getSoilTemp() { return soilTemp; }
+    public void setSoilTemp(java.math.BigDecimal soilTemp) { this.soilTemp = soilTemp; }
 
     public String getReadingType() { return readingType; }
     public void setReadingType(String readingType) { this.readingType = readingType; }

@@ -17,10 +17,10 @@ public class ZipCode {
     private String stateCode;
 
     @Column(nullable = false, precision = 9, scale = 6)
-    private Double latitude;
+    private java.math.BigDecimal latitude;
 
     @Column(nullable = false, precision = 9, scale = 6)
-    private Double longitude;
+    private java.math.BigDecimal longitude;
 
     public ZipCode() {}
 
@@ -33,9 +33,9 @@ public class ZipCode {
     public String getStateCode() { return stateCode; }
     public void setStateCode(String stateCode) { this.stateCode = stateCode; }
 
-    public Double getLatitude() { return latitude; }
-    public void setLatitude(Double latitude) { this.latitude = latitude; }
+    public java.math.BigDecimal getLatitude() { return latitude; }
+    public void setLatitude(java.math.BigDecimal latitude) { this.latitude = latitude; }
 
-    public Double getLongitude() { return longitude; }
-    public void setLongitude(Double longitude) { this.longitude = longitude; }
+    public java.math.BigDecimal getLongitude() { return longitude; }
+    public void setLongitude(java.math.BigDecimal longitude) { this.longitude = longitude; }
 }
