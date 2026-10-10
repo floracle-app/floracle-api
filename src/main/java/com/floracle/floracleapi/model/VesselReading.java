@@ -7,11 +7,16 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
 @Table(name = "vessel_readings")
+@IdClass(VesselReadingId.class)
 public class VesselReading {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+
+    @Id
+    @Column(name = "recorded_at")
+    private LocalDateTime recordedAt;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "vessel_id", nullable = false)
@@ -26,9 +31,6 @@ public class VesselReading {
 
     @Column(name = "reading_type")
     private String readingType;
-
-    @Column(name = "recorded_at")
-    private LocalDateTime recordedAt;
 
     public VesselReading() {}
 
