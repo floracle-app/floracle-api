@@ -8,7 +8,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 
 @Service
 public class ZoneDataService {
@@ -19,23 +18,23 @@ public class ZoneDataService {
         this.zoneDataRepository = zoneDataRepository;
     }
 
-    public List<ZoneData> getAll(Long id){
+    public List<ZoneData> getAll(Long id) {
         return zoneDataRepository.findByZoneId(id);
     }
 
-//    public Optional<ZoneData> getZoneData(Long id){
-//        return zoneDataRepository.findById(id);
-//    }
-    public ZoneData saveZoneData(ZoneData zoneData){
+    // public Optional<ZoneData> getZoneData(Long id){
+    // return zoneDataRepository.findById(id);
+    // }
+    public ZoneData saveZoneData(ZoneData zoneData) {
         return zoneDataRepository.save(zoneData);
     }
-    public void deleteZoneData(ZoneData zoneData){
+
+    public void deleteZoneData(ZoneData zoneData) {
         zoneDataRepository.delete(zoneData);
     }
-    public ZoneData createZoneData(ZoneDataDto zoneDataDto){
+
+    public ZoneData createZoneData(ZoneDataDto zoneDataDto) {
         ZoneData zoneData = new ZoneData();
-
-
 
         zoneData.setZoneId(zoneDataDto.getZoneId());
         zoneData.setRawValue(zoneDataDto.getRawValue());

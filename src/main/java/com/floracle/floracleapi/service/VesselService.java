@@ -25,4 +25,8 @@ public class VesselService {
     public List<Vessel> getVesselsByZone(UUID zoneId) {
         return vesselRepository.findByZoneId(zoneId);
     }
+
+    public Vessel getVesselById(UUID id) {
+        return vesselRepository.findById(id).orElseThrow(() -> new RuntimeException("Vessel not found with id: " + id));
+    }
 }

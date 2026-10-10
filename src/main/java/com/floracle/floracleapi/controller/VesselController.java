@@ -30,4 +30,9 @@ public class VesselController {
     public ResponseEntity<List<Vessel>> getVesselsByZone(@PathVariable UUID zoneId) {
         return ResponseEntity.ok(vesselService.getVesselsByZone(zoneId));
     }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<Vessel> getVesselById(@PathVariable UUID id) {
+        return ResponseEntity.ok(vesselService.getVesselById(id));
+    }
 }
