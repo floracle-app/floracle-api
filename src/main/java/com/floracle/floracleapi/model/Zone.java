@@ -25,8 +25,6 @@ public class Zone {
     @Column(nullable = false)
     private String name;
 
-    private String type;
-
     @Column(name = "created_at", insertable = false, updatable = false)
     private LocalDateTime createdAt;
 }
