@@ -1,7 +1,7 @@
 package com.floracle.floracleapi.controller;
 
 import com.floracle.floracleapi.model.Vessel;
-import com.floracle.floracleapi.repository.VesselRepository;
+import com.floracle.floracleapi.service.VesselService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -13,17 +13,21 @@ import java.util.UUID;
 @RequestMapping("/api/vessels")
 public class VesselController {
 
+    private final VesselService vesselService;
+
     @Autowired
-    private VesselRepository vesselRepository;
+    public VesselController(VesselService vesselService) {
+        this.vesselService = vesselService;
+    }
 
     @PostMapping
     public ResponseEntity<Vessel> createVessel(@RequestBody Vessel vessel) {
-        Vessel savedVessel = vesselRepository.save(vessel);
+        Vessel savedVessel = vesselService.createVessel(vessel);
         return ResponseEntity.ok(savedVessel);
     }
 
     @GetMapping("/zone/{zoneId}")
     public ResponseEntity<List<Vessel>> getVesselsByZone(@PathVariable UUID zoneId) {
-        return ResponseEntity.ok(vesselRepository.findByZoneId(zoneId));
+        return ResponseEntity.ok(vesselService.getVesselsByZone(zoneId));
     }
 }
