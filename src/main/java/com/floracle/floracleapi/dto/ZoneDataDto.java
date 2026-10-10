@@ -1,4 +1,4 @@
-package com.floracle.floracleapi;
+package com.floracle.floracleapi.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

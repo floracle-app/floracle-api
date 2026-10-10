@@ -1,6 +1,6 @@
 package com.floracle.floracleapi.service;
 
-import com.floracle.floracleapi.ZoneDataDto;
+import com.floracle.floracleapi.dto.ZoneDataDto;
 import com.floracle.floracleapi.model.ZoneData;
 import com.floracle.floracleapi.repository.ZoneDataRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -8,7 +8,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 
 @Service
 public class ZoneDataService {

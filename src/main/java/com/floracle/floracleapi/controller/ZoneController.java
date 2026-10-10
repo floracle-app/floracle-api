@@ -1,6 +1,6 @@
 package com.floracle.floracleapi.controller;
 
-import com.floracle.floracleapi.ZoneDataDto;
+import com.floracle.floracleapi.dto.ZoneDataDto;
 import com.floracle.floracleapi.model.ZoneData;
 import com.floracle.floracleapi.service.ZoneDataService;
 import org.springframework.beans.factory.annotation.Autowired;
