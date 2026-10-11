@@ -7,6 +7,8 @@ import com.floracle.floracleapi.service.PlantService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping(path = "/climate")
 public class ClimateController {
@@ -22,6 +24,11 @@ public class ClimateController {
     @GetMapping(path = "/get-climate/{zip}")
     public Climate getClimate(@PathVariable String zip){
         return climateService.createClimate(zip);
+    }
+
+    @GetMapping(path = "/get-climate/all")
+    public List<Climate> getAllClimates(){
+        return climateService.getAllClimates();
     }
 
 }

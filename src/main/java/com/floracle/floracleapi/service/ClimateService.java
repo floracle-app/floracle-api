@@ -31,7 +31,9 @@ public class ClimateService {
     public Optional<Climate> getClimate(String id){
         return climateRepository.findById(id);
     }
-
+    public List<Climate> getAllClimates(){
+        return climateRepository.findAll();
+    }
     public Climate saveClimate(Climate climate){
         return climateRepository.save(climate);
     }
@@ -52,6 +54,7 @@ public class ClimateService {
         });
 
     }
+
 
 
 
