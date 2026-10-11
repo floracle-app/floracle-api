@@ -5,7 +5,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "zone_readings")
+@Table(name = "zone_reading")
 @IdClass(ZoneReadingId.class)
 public class ZoneReading {
 

@@ -1,7 +1,6 @@
 package com.floracle.floracleapi.controller;
 
 import com.floracle.floracleapi.dto.ZoneDataDto;
-import com.floracle.floracleapi.model.ZoneData;
 import com.floracle.floracleapi.service.ZoneDataService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -22,19 +21,19 @@ public class ZoneController {
 
 
     @PostMapping(path = "/update")
-    public ZoneData receiveReading(@RequestBody ZoneDataDto data){
+    public void receiveReading(@RequestBody ZoneDataDto data){
 
         System.out.printf("Soil Moisture: %d", data.getConvertedValue());
         System.out.println("%");
 
         System.out.println(data.toString());
-        return zoneDataService.createZoneData(data);
+        //return zoneDataService.createZoneData(data);
 
     }
 
     @GetMapping(value = "/getData/{id}")
-    public List<ZoneData> viewData(@PathVariable long id) {
-        return zoneDataService.getAll(id);
+    public void viewData(@PathVariable long id) {
+       // return zoneDataService.getAll(id);
     }
 
 }

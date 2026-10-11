@@ -19,9 +19,9 @@ public class OpenMeteoClient {
     private final RestClient archiveClient = RestClient.create("https://archive-api.open-meteo.com");
 
     public Climate fetchHistoricalBaseline(double latitude, double longitude) {
-        double roundedLat = Math.round(latitude * 10.0) / 10.0;
-        double roundedLon = Math.round(longitude * 10.0) / 10.0;
-        String regionId = String.format(Locale.US, "GRID_%.1f_%.1f", roundedLat, roundedLon);
+//        double roundedLat = Math.round(latitude * 10.0) / 10.0;
+//        double roundedLon = Math.round(longitude * 10.0) / 10.0;
+        String regionId = String.format(Locale.US, "GRID_%.1f_%.1f", latitude, longitude);
 
         String startDate = LocalDate.now().minusYears(3).withDayOfYear(1).toString();
         String endDate = LocalDate.now().minusYears(1).withDayOfYear(365).toString();
@@ -29,8 +29,8 @@ public class OpenMeteoClient {
         OpenMeteoArchiveResponse response = archiveClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path("/v1/archive")
-                        .queryParam("latitude", roundedLat)
-                        .queryParam("longitude", roundedLon)
+                        .queryParam("latitude", latitude)
+                        .queryParam("longitude", longitude)
                         .queryParam("start_date", startDate)
                         .queryParam("end_date", endDate)
                         .queryParam("daily", "shortwave_radiation_sum,temperature_2m_min,temperature_2m_max")
@@ -40,7 +40,7 @@ public class OpenMeteoClient {
                 .body(OpenMeteoArchiveResponse.class);
 
         if (response == null || response.getDaily() == null) {
-            log.error("Failed to retrieve metrics from Open-Meteo for coordinates: {}, {}", roundedLat, roundedLon);
+            log.error("Failed to retrieve metrics from Open-Meteo for coordinates: {}, {}", latitude, longitude);
             throw new IllegalStateException("Failed to fetch climate data from Open-Meteo API");
         }
 
@@ -70,8 +70,8 @@ public class OpenMeteoClient {
 
         return Climate.builder()
                 .regionId(regionId)
-                .latitude(roundedLat)
-                .longitude(roundedLon)
+                .latitude(latitude)
+                .longitude(longitude)
                 .winterSolarAvg(winterSolarAvg)
                 .summerSolarAvg(summerSolarAvg)
                 .minTempC(minTempC)

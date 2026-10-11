@@ -14,22 +14,14 @@ public class ClimateController {
     private final ClimateService climateService; //TODO FIX
 
     @Autowired
-    public ClimateController(ClimateService climateService, OpenMeteoClient client){ //TODO FIX
+    public ClimateController(ClimateService climateService){ //TODO FIX
         this.climateService = climateService;
-
-
     }
 
 
     @GetMapping(path = "/get-climate/{zip}")
     public Climate getClimate(@PathVariable String zip){
-        double longitude = -73.6579;
-        double latitude = 40.5883;
-
-
-        Climate climate = client.fetchHistoricalBaseline(latitude, longitude);
-        System.out.println(climate.toString());
-        return climate;
+        return climateService.createClimate(zip);
     }
 
 }
