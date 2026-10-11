@@ -37,3 +37,4 @@ build/
 compose.yaml
 application-local.properties
 application-prod.properties
+.DS_Store

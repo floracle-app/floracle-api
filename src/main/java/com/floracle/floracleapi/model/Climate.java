@@ -1,26 +1,41 @@
 package com.floracle.floracleapi.model;
 
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-import java.util.UUID;
+import lombok.*;
+
+import java.time.LocalDateTime;
+
 
 @Entity
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-@Table(name = "climates")
+@Table(name = "climate")
 public class Climate {
+
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
+    @Column(length = 30)
+    private String regionId; // e.g., "GRID_40.6_-73.7"
+    @Column(nullable = false)
+    private Double latitude;
+    @Column(nullable = false)
+    private Double longitude;
+    @Column(name = "winter_solar_avg")
+    private Double winterSolarAvg;
+    @Column(name = "summer_solar_avg")
+    private Double summerSolarAvg;
+    @Column(name = "min_temp_c")
+    private Double minTempC; // Lowest regional winter baseline
+    @Column(name = "max_temp_c")
+    private Double maxTempC; // Highest regional summer baseline
+    @Column(name = "last_updated")
+    private LocalDateTime lastUpdated;
 
-    @Column(name = "region_name")
-    private String regionName;
-
-    private java.math.BigDecimal latitude;
-    private java.math.BigDecimal longitude;
+    @PrePersist
+    @PreUpdate
+    public void onSave() {
+        this.lastUpdated = LocalDateTime.now();
+    }
 }
+
