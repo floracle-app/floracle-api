@@ -13,7 +13,7 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-@Table(name = "zones")
+@Table(name = "zone")
 public class Zone {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

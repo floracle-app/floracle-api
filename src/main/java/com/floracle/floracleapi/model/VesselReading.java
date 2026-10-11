@@ -6,7 +6,7 @@ import java.util.UUID;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
-@Table(name = "vessel_readings")
+@Table(name = "vessel_reading")
 @IdClass(VesselReadingId.class)
 public class VesselReading {
 

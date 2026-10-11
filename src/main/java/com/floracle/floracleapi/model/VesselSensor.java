@@ -6,7 +6,7 @@ import java.util.UUID;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
-@Table(name = "vessel_sensors")
+@Table(name = "vessel_sensor")
 public class VesselSensor {
 
     @Id
