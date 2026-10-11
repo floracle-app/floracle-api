@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
@@ -24,17 +25,27 @@ public class User {
     private String lastName;
     @Column(unique = true)
     private String email;
+    @Column(unique = true)
+    private String username;
+    private String password;
+    private String zipcode;
+    @ColumnDefault("'Dark'")
     private String theme;
+    @ColumnDefault("true")
     private Boolean notificationsEnabled;
+    @ColumnDefault("180")
     private Integer dataRetentionDays;
+    @ColumnDefault("'F'")
     private String tempUnit;
+    @ColumnDefault("'lux'")
     private String lightUnit;
-    private String volumeUnit;
+    @ColumnDefault("'in'")
+    private String potSizeUnit;
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
     private UUID sessionId;
-    private String zipcode;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "climate_id", foreignKey = @ForeignKey(name = "fk_users_climate"))
     private Climate climate;
