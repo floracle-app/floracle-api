@@ -29,18 +29,24 @@ public class User {
     private String username;
     private String password;
     private String zipcode;
+    @Builder.Default
     @ColumnDefault("'Dark'")
-    private String theme;
+    private String theme = "Dark";
+    @Builder.Default
     @ColumnDefault("true")
-    private Boolean notificationsEnabled;
+    private Boolean notificationsEnabled =true;
+    @Builder.Default
     @ColumnDefault("180")
-    private Integer dataRetentionDays;
+    private Integer dataRetentionDays = 180;
+    @Builder.Default
     @ColumnDefault("'F'")
-    private String tempUnit;
+    private String tempUnit = "F";
+    @Builder.Default
     @ColumnDefault("'lux'")
-    private String lightUnit;
+    private String lightUnit = "lux";
+    @Builder.Default
     @ColumnDefault("'in'")
-    private String potSizeUnit;
+    private String potSizeUnit = "in";
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
