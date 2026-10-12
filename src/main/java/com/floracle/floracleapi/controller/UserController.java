@@ -13,6 +13,8 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
@@ -23,6 +25,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping(path = "/users")
 public class UserController {
+    private static final Logger logger = LoggerFactory.getLogger(UserController.class);
     private final UserService userService;
     private final ClimateService climateService;
     private final ZoneRepository zoneRepository;
@@ -64,7 +67,7 @@ public class UserController {
     public UserResponseDto login(@RequestBody LoginRequest loginRequest) {
         String email = loginRequest.getEmail();
         String password = loginRequest.getPassword();
-
+        logger.info("Processing request for user: {}", email );
         Optional<User> userOpt = userService.getUserByEmail(email);
         if (userOpt.isEmpty()) {
             throw new ResourceNotFound("Invalid credentials");
