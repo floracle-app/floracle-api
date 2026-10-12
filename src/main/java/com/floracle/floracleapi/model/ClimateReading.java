@@ -17,8 +17,8 @@ public class ClimateReading {
     @Column(name = "recorded_at")
     private LocalDateTime recordedAt;
 
-    @Column(name = "climate_id", nullable = false)
-    private UUID climateId;
+    @Column(name = "climate_id", nullable = false, length = 30)
+    private String climateId;
 
     @Column(name = "temp")
     private java.math.BigDecimal temp;
@@ -34,8 +34,8 @@ public class ClimateReading {
     public LocalDateTime getRecordedAt() { return recordedAt; }
     public void setRecordedAt(LocalDateTime recordedAt) { this.recordedAt = recordedAt; }
 
-    public UUID getClimateId() { return climateId; }
-    public void setClimateId(UUID climateId) { this.climateId = climateId; }
+    public String getClimateId() { return climateId; }
+    public void setClimateId(String climateId) { this.climateId = climateId; }
 
     public java.math.BigDecimal getTemp() { return temp; }
     public void setTemp(java.math.BigDecimal temp) { this.temp = temp; }
