@@ -2,13 +2,17 @@ package com.floracle.floracleapi.dto;
 
 import com.floracle.floracleapi.model.Climate;
 import jakarta.persistence.*;
-import org.hibernate.annotations.ColumnDefault;
-import org.hibernate.annotations.CreationTimestamp;
-
-import java.time.LocalDateTime;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 import java.util.List;
-import java.util.UUID;
 
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class UserResponseDto {
     private String id;
     private String firstName;

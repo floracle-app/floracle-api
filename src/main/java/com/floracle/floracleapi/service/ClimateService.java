@@ -1,7 +1,7 @@
 package com.floracle.floracleapi.service;
 
 import com.floracle.floracleapi.APIclients.OpenMeteoClient;
-import com.floracle.floracleapi.dto.ZoneDataDto;
+import com.floracle.floracleapi.dto.ClimateDto;
 import com.floracle.floracleapi.model.Climate;
 
 import com.floracle.floracleapi.model.ZipCode;
@@ -9,7 +9,6 @@ import com.floracle.floracleapi.repository.ClimateRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -53,6 +52,15 @@ public class ClimateService {
             return this.saveClimate(climate);
         });
 
+    }
+
+    public ClimateDto getClimateDto(Climate climate){
+        return ClimateDto.builder()
+                .winterSolarAvgMmol(climate.getWinterSolarAvg())
+                .summerSolarAvgMmol(climate.getSummerSolarAvg())
+                .minTempCelsius(climate.getMinTempC())
+                .maxTempCelsius(climate.getMaxTempC())
+                .build();
     }
 
 
