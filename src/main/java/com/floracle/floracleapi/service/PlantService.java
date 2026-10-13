@@ -32,4 +32,14 @@ public class PlantService {
         }
         return plantRepository.save(plant);
     }
+
+    public List<Plant> findByVesselId(UUID vesselId){
+        return plantRepository.findByVesselId(vesselId);
+    }
+
+    public boolean deleteById(UUID id){
+        if (!plantRepository.existsById(id)) return false;
+        plantRepository.deleteById(id);
+        return true;
+    }
 }
