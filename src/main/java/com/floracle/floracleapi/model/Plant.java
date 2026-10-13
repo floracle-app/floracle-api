@@ -19,9 +19,6 @@ public class Plant {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(nullable = false)
-    private UUID vesselId;
-    private String nickname;
     private String commonName;
     private String species;
     private String careLevel;
