@@ -1,27 +1,51 @@
 package com.floracle.floracleapi.controller;
 
 import com.floracle.floracleapi.dto.ZoneDataDto;
+import com.floracle.floracleapi.model.Zone;
+import com.floracle.floracleapi.repository.ZoneRepository;
 import com.floracle.floracleapi.service.ZoneDataService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping(path = "/zone")
 public class ZoneController {
 
     private final ZoneDataService zoneDataService;
+    private final ZoneRepository zoneRepository;
+
+   
+    public record CreateZoneRequest(UUID userId, String name) {}
 
     @Autowired
-    public ZoneController(ZoneDataService zoneDataService){
+    public ZoneController(ZoneDataService zoneDataService, ZoneRepository zoneRepository) {
         this.zoneDataService = zoneDataService;
-
+        this.zoneRepository = zoneRepository;
     }
 
+    //I added this endpoint to create a zone for a user.
+    @PostMapping
+    public ResponseEntity<Zone> createZone(@RequestBody CreateZoneRequest req) {
+        if (req.userId() == null || req.name() == null || req.name().isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+        Zone saved = zoneRepository.save(
+                Zone.builder().userId(req.userId()).name(req.name().trim()).build());
+        return ResponseEntity.ok(saved);
+    }
+
+    //I added this endpoint to get all zones for a user.
+    @GetMapping("/user/{userId}")
+    public ResponseEntity<List<Zone>> getZonesForUser(@PathVariable UUID userId) {
+        return ResponseEntity.ok(zoneRepository.getZonesByUserId(userId));
+    }
 
     @PostMapping(path = "/update")
-    public void receiveReading(@RequestBody ZoneDataDto data){
+    public void receiveReading(@RequestBody ZoneDataDto data) {
 
         System.out.printf("Soil Moisture: %d", data.getConvertedValue());
         System.out.println("%");
@@ -33,7 +57,7 @@ public class ZoneController {
 
     @GetMapping(value = "/getData/{id}")
     public void viewData(@PathVariable long id) {
-       // return zoneDataService.getAll(id);
+        // return zoneDataService.getAll(id);
     }
 
 }

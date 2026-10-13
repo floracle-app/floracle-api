@@ -18,7 +18,8 @@ public class Vessel {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-
+    @Column(name = "plant_id")
+    private UUID plantId;
     @Column(nullable = false)
     private UUID zoneId;
     private String vesselLabel;
