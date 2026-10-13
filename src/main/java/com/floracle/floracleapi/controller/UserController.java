@@ -41,7 +41,7 @@ public class UserController {
     @PostMapping("/create")
     public UserResponseDto createUser(@RequestBody CreateUserDto userDto){
         User user = userService.createUser(userDto);
-
+        logger.info("Creating new user: {}",  user.getFirstName());
         return UserResponseDto.builder()
                 .id(user.getId().toString())
                 .firstName(user.getFirstName())

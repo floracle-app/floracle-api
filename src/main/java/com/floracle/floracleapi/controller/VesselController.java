@@ -1,6 +1,8 @@
 package com.floracle.floracleapi.controller;
 
+import com.floracle.floracleapi.dto.ZoneDataDto;
 import com.floracle.floracleapi.model.Vessel;
+import com.floracle.floracleapi.model.ZoneData;
 import com.floracle.floracleapi.service.VesselService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -35,4 +37,16 @@ public class VesselController {
     public ResponseEntity<Vessel> getVesselById(@PathVariable UUID id) {
         return ResponseEntity.ok(vesselService.getVesselById(id));
     }
+
+//    @PostMapping(path = "/update")
+//    public ZoneData receiveReading(@RequestBody ZoneDataDto data) {
+//
+//        return zoneDataService.createZoneData(data);
+//
+//    }
+//
+//    @GetMapping(value = "/getData/{id}")
+//    public List<ZoneData> viewData(@PathVariable long id) {
+//        return zoneDataService.getAll(id);
+//    }
 }

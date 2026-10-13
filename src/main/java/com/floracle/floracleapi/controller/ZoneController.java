@@ -2,6 +2,7 @@ package com.floracle.floracleapi.controller;
 
 import com.floracle.floracleapi.dto.ZoneDataDto;
 import com.floracle.floracleapi.model.Zone;
+import com.floracle.floracleapi.model.ZoneData;
 import com.floracle.floracleapi.repository.ZoneRepository;
 import com.floracle.floracleapi.service.ZoneDataService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,20 +45,23 @@ public class ZoneController {
         return ResponseEntity.ok(zoneRepository.getZonesByUserId(userId));
     }
 
-    @PostMapping(path = "/update")
-    public void receiveReading(@RequestBody ZoneDataDto data) {
+//    @PostMapping(path = "/update")
+//    public ZoneData receiveReading(@RequestBody ZoneDataDto data) {
+//
+//        return zoneDataService.createZoneData(data);
+//
+//    }
 
-        System.out.printf("Soil Moisture: %d", data.getConvertedValue());
-        System.out.println("%");
+    @PostMapping(path = "/test")
+    public void receiveReading(@RequestBody String rawJson) {
 
-        System.out.println(data.toString());
-        //return zoneDataService.createZoneData(data);
+        System.out.println(rawJson);
 
     }
 
     @GetMapping(value = "/getData/{id}")
-    public void viewData(@PathVariable long id) {
-        // return zoneDataService.getAll(id);
+    public List<ZoneData> viewData(@PathVariable long id) {
+        return zoneDataService.getAll(id);
     }
 
 }

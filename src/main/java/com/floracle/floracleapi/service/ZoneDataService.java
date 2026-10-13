@@ -31,21 +31,21 @@ public class ZoneDataService {
     public void deleteZoneData(ZoneData zoneData){
         zoneDataRepository.delete(zoneData);
     }
-    public ZoneData createZoneData(ZoneDataDto zoneDataDto){
-        ZoneData zoneData = new ZoneData();
-
-
-
-        zoneData.setZoneId(zoneDataDto.getZoneId());
-        zoneData.setRawValue(zoneDataDto.getRawValue());
-        zoneData.setConvertedValue(zoneDataDto.getConvertedValue());
-        zoneData.setValTimestamp(LocalDateTime.now());
-
-        System.out.println(zoneData.toString());
-
-        ZoneData savedZoneData = zoneDataRepository.save(zoneData);
-
-        return savedZoneData;
-    }
+//    public ZoneData createZoneData(ZoneDataDto zoneDataDto){
+//        ZoneData zoneData = new ZoneData();
+//
+//
+//
+//        zoneData.setZoneId(zoneDataDto.getZoneId());
+//        zoneData.setRawValue(zoneDataDto.getRawValue());
+//        zoneData.setConvertedValue(zoneDataDto.getConvertedValue());
+//        zoneData.setValTimestamp(LocalDateTime.now());
+//
+//        System.out.println(zoneData.toString());
+//
+//        ZoneData savedZoneData = zoneDataRepository.save(zoneData);
+//
+//        return savedZoneData;
+//    }
 
 }

@@ -12,8 +12,8 @@ import lombok.NoArgsConstructor;
 
 
 public class ZoneDataDto {
-    private long zoneId;
-    private long sensorId;
-    private int rawValue;
-    private int convertedValue;
+    private String sensorId;
+    private double soilTemperature;
+    private int rawMoisture;
+    private int moisturePercent;
 }
