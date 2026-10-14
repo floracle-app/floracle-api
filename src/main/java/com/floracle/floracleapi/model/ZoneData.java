@@ -32,8 +32,8 @@ public class ZoneData {
     //TODO this should be removed eventually
     private String sensorId;
     private double ambientTemperature;
-    private int ambientHumidity;
-    private int lux;
+    private double ambientHumidity;
+    private double lux;
     @Builder.Default
     @CreationTimestamp
     private LocalDateTime valTimestamp = LocalDateTime.now();

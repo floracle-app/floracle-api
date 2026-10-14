@@ -14,6 +14,6 @@ import lombok.NoArgsConstructor;
 public class ZoneDataDto {
     private String sensorId;
     private double ambientTemperature;
-    private int ambientHumidity;
-    private int lux;
+    private double ambientHumidity;
+    private double lux;
 }
