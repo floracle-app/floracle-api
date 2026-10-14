@@ -20,7 +20,7 @@ public class VesselSensor {
     @Id
     private String id;
     @OneToOne( fetch = FetchType.LAZY)
-    @JoinColumn(name = "vessel_id", nullable = false)
+    @JoinColumn(name = "vessel_id")
     private Vessel vessel;
     private String model;
     @Column(name = "dry_val")

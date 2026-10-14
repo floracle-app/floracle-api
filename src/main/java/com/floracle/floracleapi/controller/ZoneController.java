@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping(path = "/zone")
+@RequestMapping(path = "/api/zones")
 public class ZoneController {
 
     private final ZoneDataService zoneDataService;
@@ -45,12 +45,12 @@ public class ZoneController {
         return ResponseEntity.ok(zoneRepository.getZonesByUserId(userId));
     }
 
-//    @PostMapping(path = "/update")
-//    public ZoneData receiveReading(@RequestBody ZoneDataDto data) {
-//
-//        return zoneDataService.createZoneData(data);
-//
-//    }
+    @PostMapping(path = "/update")
+    public ZoneData receiveReading(@RequestBody ZoneDataDto data) {
+
+        return zoneDataService.createZoneData(data);
+
+    }
 
     @PostMapping(path = "/test")
     public void receiveReading(@RequestBody String rawJson) {

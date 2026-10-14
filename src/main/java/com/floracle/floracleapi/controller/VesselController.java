@@ -1,5 +1,6 @@
 package com.floracle.floracleapi.controller;
 
+import com.floracle.floracleapi.dto.VesselDto;
 import com.floracle.floracleapi.dto.ZoneDataDto;
 import com.floracle.floracleapi.model.Vessel;
 import com.floracle.floracleapi.model.ZoneData;
@@ -22,8 +23,8 @@ public class VesselController {
         this.vesselService = vesselService;
     }
 
-    @PostMapping
-    public ResponseEntity<Vessel> createVessel(@RequestBody Vessel vessel) {
+    @PostMapping("/create")
+    public ResponseEntity<Vessel> createVessel(@RequestBody VesselDto vessel) {
         Vessel savedVessel = vesselService.createVessel(vessel);
         return ResponseEntity.ok(savedVessel);
     }

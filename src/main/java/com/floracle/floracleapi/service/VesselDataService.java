@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -26,25 +27,24 @@ public class VesselDataService {
         return vesselDataRepository.findByVesselId(id);
     }
 
-//    public Optional<ZoneData> getZoneData(Long id){
-//        return zoneDataRepository.findById(id);
-//    }
-    public VesselData saveZoneData(VesselData vesselData){
+    public Optional<VesselData> getZoneData(UUID id){
+        return vesselDataRepository.findById(id);
+    }
+    public VesselData saveVesselData(VesselData vesselData){
         return vesselDataRepository.save(vesselData);
     }
-    public void deleteZoneData(VesselData vesselData){
+    public void deleteVesselData(VesselData vesselData){
         vesselDataRepository.delete(vesselData);
     }
-//    public VesselData createZoneData(VesselDataDto vesselDataDto){
-//        VesselData vesselData = VesselData.builder()
-//                .vesselId() =
-//                .build();
-//
-//
-//
-//        VesselData savedZoneData = vesselDataRepository.save(vesselData);
-//
-//        return savedZoneData;
-//    }
+    public VesselData createVesselData(VesselDataDto vesselDataDto){
+        VesselData vesselData = VesselData.builder()
+                .soilTemperature(vesselDataDto.getSoilTemperature())
+                .rawMoisture(vesselDataDto.getRawMoisture())
+                .moisturePercent(vesselDataDto.getMoisturePercent())
+                .build();
+
+
+        return vesselDataRepository.save(vesselData);
+    }
 
 }

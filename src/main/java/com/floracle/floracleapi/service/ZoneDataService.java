@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class ZoneDataService {
@@ -22,30 +23,24 @@ public class ZoneDataService {
         return zoneDataRepository.findByZoneId(id);
     }
 
-//    public Optional<ZoneData> getZoneData(Long id){
-//        return zoneDataRepository.findById(id);
-//    }
+    public Optional<ZoneData> getZoneData(Long id){
+        return zoneDataRepository.findById(id);
+    }
     public ZoneData saveZoneData(ZoneData zoneData){
         return zoneDataRepository.save(zoneData);
     }
     public void deleteZoneData(ZoneData zoneData){
         zoneDataRepository.delete(zoneData);
     }
-//    public ZoneData createZoneData(ZoneDataDto zoneDataDto){
-//        ZoneData zoneData = new ZoneData();
-//
-//
-//
-//        zoneData.setZoneId(zoneDataDto.getZoneId());
-//        zoneData.setRawValue(zoneDataDto.getRawValue());
-//        zoneData.setConvertedValue(zoneDataDto.getConvertedValue());
-//        zoneData.setValTimestamp(LocalDateTime.now());
-//
-//        System.out.println(zoneData.toString());
-//
-//        ZoneData savedZoneData = zoneDataRepository.save(zoneData);
-//
-//        return savedZoneData;
-//    }
+    public ZoneData createZoneData(ZoneDataDto zoneDataDto){
+        ZoneData zoneData = ZoneData.builder()
+                .ambientTemperature(zoneDataDto.getAmbientTemperature())
+                .ambientHumidity(zoneDataDto.getAmbientHumidity())
+                .lux(zoneDataDto.getLux())
+                .build();
+
+
+        return zoneDataRepository.save(zoneData);
+    }
 
 }

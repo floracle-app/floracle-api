@@ -7,8 +7,10 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 @JsonIdentityInfo(
         generator = ObjectIdGenerators.PropertyGenerator.class,
@@ -24,11 +26,13 @@ import java.time.LocalDateTime;
 public class ZoneData {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private long dataId;
-    private long zoneId;
-    private int rawValue;
-    private int convertedValue;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID dataId;
+    private UUID zoneId;
+    private double ambientTemperature;
+    private int ambientHumidity;
+    private int lux;
+    @CreationTimestamp
     private LocalDateTime valTimestamp;
 }
 
