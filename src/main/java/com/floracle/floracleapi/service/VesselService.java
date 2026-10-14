@@ -40,9 +40,7 @@ public class VesselService {
                 .zoneId(vesselDto.getZoneId())
                 .plantId(vesselDto.getPlantId())
                 .vesselLabel(vesselDto.getVesselLabel())
-                .soilType(vesselDto.getSoilType())
                 .vesselSize(vesselDto.getVesselSize())
-                .photoUrl(vesselDto.getPhotoUrl())
                 .sensor(sensor)
                 .build();
         sensor.setVessel(vessel);

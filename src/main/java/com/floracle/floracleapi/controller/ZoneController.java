@@ -29,7 +29,7 @@ public class ZoneController {
     }
 
     //I added this endpoint to create a zone for a user.
-    @PostMapping
+    @PostMapping("/create")
     public ResponseEntity<Zone> createZone(@RequestBody CreateZoneRequest req) {
         if (req.userId() == null || req.name() == null || req.name().isBlank()) {
             return ResponseEntity.badRequest().build();
@@ -60,7 +60,7 @@ public class ZoneController {
     }
 
     @GetMapping(value = "/getData/{id}")
-    public List<ZoneData> viewData(@PathVariable long id) {
+    public List<ZoneData> viewData(@PathVariable UUID id) {
         return zoneDataService.getAll(id);
     }
 

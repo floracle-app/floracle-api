@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class ZoneDataService {
@@ -19,11 +20,11 @@ public class ZoneDataService {
         this.zoneDataRepository = zoneDataRepository;
     }
 
-    public List<ZoneData> getAll(Long id){
+    public List<ZoneData> getAll(UUID id){
         return zoneDataRepository.findByZoneId(id);
     }
 
-    public Optional<ZoneData> getZoneData(Long id){
+    public Optional<ZoneData> getZoneData(UUID id){
         return zoneDataRepository.findById(id);
     }
     public ZoneData saveZoneData(ZoneData zoneData){

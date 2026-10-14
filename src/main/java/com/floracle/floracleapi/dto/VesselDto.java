@@ -16,7 +16,7 @@ public class VesselDto {
     private UUID zoneId;
     private UUID plantId;
     private String vesselLabel;
-    private String soilType;
+    //private String soilType;
     private Integer vesselSize;
-    private String photoUrl;
+    //private String photoUrl;
 }

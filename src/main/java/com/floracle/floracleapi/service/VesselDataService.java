@@ -38,6 +38,7 @@ public class VesselDataService {
     }
     public VesselData createVesselData(VesselDataDto vesselDataDto){
         VesselData vesselData = VesselData.builder()
+                .sensorId(vesselDataDto.getSensorId())
                 .soilTemperature(vesselDataDto.getSoilTemperature())
                 .rawMoisture(vesselDataDto.getRawMoisture())
                 .moisturePercent(vesselDataDto.getMoisturePercent())

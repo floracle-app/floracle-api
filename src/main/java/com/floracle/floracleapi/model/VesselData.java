@@ -7,6 +7,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -27,10 +28,15 @@ public class VesselData {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID dataId;
+    //TODO update this to be a vessel not an ID
     private UUID vesselId;
+    //TODO this should be removed eventually
+    private String sensorId;
     private double soilTemperature;
     private int rawMoisture;
     private int moisturePercent;
-    private LocalDateTime valTimestamp;
+    @Builder.Default
+    @CreationTimestamp
+    private LocalDateTime valTimestamp = LocalDateTime.now();;
 }
 

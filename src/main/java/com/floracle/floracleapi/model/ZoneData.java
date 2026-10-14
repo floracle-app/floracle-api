@@ -32,7 +32,8 @@ public class ZoneData {
     private double ambientTemperature;
     private int ambientHumidity;
     private int lux;
+    @Builder.Default
     @CreationTimestamp
-    private LocalDateTime valTimestamp;
+    private LocalDateTime valTimestamp = LocalDateTime.now();
 }
 
