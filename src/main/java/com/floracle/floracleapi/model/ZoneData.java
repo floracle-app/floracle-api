@@ -29,6 +29,8 @@ public class ZoneData {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID dataId;
     private UUID zoneId;
+    //TODO this should be removed eventually
+    private String sensorId;
     private double ambientTemperature;
     private int ambientHumidity;
     private int lux;

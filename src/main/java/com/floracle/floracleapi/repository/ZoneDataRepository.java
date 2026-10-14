@@ -10,4 +10,6 @@ import java.util.UUID;
 @Repository
 public interface ZoneDataRepository extends JpaRepository<ZoneData, UUID> {
     List<ZoneData> findByZoneId(UUID id);
+    List<ZoneData> findBySensorId(String  id);
+
 }

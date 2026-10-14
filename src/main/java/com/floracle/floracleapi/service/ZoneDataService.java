@@ -35,6 +35,7 @@ public class ZoneDataService {
     }
     public ZoneData createZoneData(ZoneDataDto zoneDataDto){
         ZoneData zoneData = ZoneData.builder()
+                .sensorId(zoneDataDto.getSensorId())
                 .ambientTemperature(zoneDataDto.getAmbientTemperature())
                 .ambientHumidity(zoneDataDto.getAmbientHumidity())
                 .lux(zoneDataDto.getLux())
@@ -42,6 +43,10 @@ public class ZoneDataService {
 
 
         return zoneDataRepository.save(zoneData);
+    }
+
+    public List<ZoneData> findBySensor(String id){
+        return zoneDataRepository.findBySensorId(id);
     }
 
 }

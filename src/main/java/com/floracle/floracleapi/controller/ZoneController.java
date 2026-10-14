@@ -1,6 +1,7 @@
 package com.floracle.floracleapi.controller;
 
 import com.floracle.floracleapi.dto.ZoneDataDto;
+import com.floracle.floracleapi.model.VesselData;
 import com.floracle.floracleapi.model.Zone;
 import com.floracle.floracleapi.model.ZoneData;
 import com.floracle.floracleapi.repository.ZoneRepository;
@@ -62,6 +63,11 @@ public class ZoneController {
     @GetMapping(value = "/getData/{id}")
     public List<ZoneData> viewData(@PathVariable UUID id) {
         return zoneDataService.getAll(id);
+    }
+
+    @GetMapping(value = "/getData/sensor/{sensorId}")
+    public List<ZoneData> getDataBySensor(@PathVariable String sensorId) {
+        return zoneDataService.findBySensor(sensorId);
     }
 
 }

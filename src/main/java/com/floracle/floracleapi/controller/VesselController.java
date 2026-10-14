@@ -53,4 +53,8 @@ public class VesselController {
     public List<VesselData> viewData(@PathVariable UUID id) {
         return vesselDataService.getAll(id);
     }
+    @GetMapping(value = "/getData/sensor/{sensorId}")
+    public List<VesselData> getDataBySensor(@PathVariable String sensorId) {
+        return vesselDataService.findBySensor(sensorId);
+    }
 }

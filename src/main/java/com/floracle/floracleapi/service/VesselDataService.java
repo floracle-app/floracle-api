@@ -48,4 +48,8 @@ public class VesselDataService {
         return vesselDataRepository.save(vesselData);
     }
 
+    public List<VesselData> findBySensor(String id){
+        return vesselDataRepository.findBySensorId(id);
+    }
+
 }

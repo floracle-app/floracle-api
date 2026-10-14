@@ -11,4 +11,5 @@ import java.util.UUID;
 @Repository
 public interface VesselDataRepository extends JpaRepository<VesselData, UUID> {
     List<VesselData> findByVesselId(UUID id);
+    List<VesselData> findBySensorId(String  id);
 }
