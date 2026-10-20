@@ -22,8 +22,8 @@ public class OpenPlantbookClient {
     private String token;
     private Instant tokenExpiry = Instant.EPOCH;
 
-    public OpenPlantbookClient(@Value("${OPENPLANTBOOK_CLIENT_ID:}") String clientId,
-                               @Value("${OPENPLANTBOOK_CLIENT_SECRET:}") String clientSecret) {
+    public OpenPlantbookClient(@Value("${plantbook.api.clientid:}") String clientId,
+                               @Value("${plantbook.api.secret:}") String clientSecret) {
         this.clientId = clientId;
         this.clientSecret = clientSecret;
     }
