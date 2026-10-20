@@ -9,5 +9,4 @@ import java.util.UUID;
 
 @Repository
 public interface PlantRepository extends JpaRepository<Plant, UUID> {
-    List<Plant> findByVesselId(UUID vesselId);
 }
