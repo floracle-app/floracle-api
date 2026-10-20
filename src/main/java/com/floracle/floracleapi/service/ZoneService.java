@@ -20,7 +20,7 @@ public class ZoneService {
         this.zoneRepository = zoneRepository;
     }
 
-    public List<Zone> getAll(Long id){
+    public List<Zone> getAll(UUID id){
         return zoneRepository.findAll();
     }
     public List<Zone> getUserZones(UUID userId){

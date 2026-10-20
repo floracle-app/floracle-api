@@ -1,6 +1,10 @@
 package com.floracle.floracleapi.controller;
 
+import com.floracle.floracleapi.dto.VesselDataDto;
+import com.floracle.floracleapi.dto.VesselDto;
 import com.floracle.floracleapi.model.Vessel;
+import com.floracle.floracleapi.model.VesselData;
+import com.floracle.floracleapi.service.VesselDataService;
 import com.floracle.floracleapi.service.VesselService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -14,14 +18,16 @@ import java.util.UUID;
 public class VesselController {
 
     private final VesselService vesselService;
+    private final VesselDataService vesselDataService;
 
     @Autowired
-    public VesselController(VesselService vesselService) {
+    public VesselController(VesselService vesselService, VesselDataService vesselDataService) {
         this.vesselService = vesselService;
+        this.vesselDataService = vesselDataService;
     }
 
-    @PostMapping
-    public ResponseEntity<Vessel> createVessel(@RequestBody Vessel vessel) {
+    @PostMapping("/create")
+    public ResponseEntity<Vessel> createVessel(@RequestBody VesselDto vessel) {
         Vessel savedVessel = vesselService.createVessel(vessel);
         return ResponseEntity.ok(savedVessel);
     }
@@ -34,5 +40,21 @@ public class VesselController {
     @GetMapping("/{id}")
     public ResponseEntity<Vessel> getVesselById(@PathVariable UUID id) {
         return ResponseEntity.ok(vesselService.getVesselById(id));
+    }
+
+    @PostMapping(path = "/update")
+    public VesselData receiveReading(@RequestBody VesselDataDto data) {
+
+        return vesselDataService.createVesselData(data);
+
+    }
+
+    @GetMapping(value = "/getData/{id}")
+    public List<VesselData> viewData(@PathVariable UUID id) {
+        return vesselDataService.getAll(id);
+    }
+    @GetMapping(value = "/getData/sensor/{sensorId}")
+    public List<VesselData> getDataBySensor(@PathVariable String sensorId) {
+        return vesselDataService.findBySensor(sensorId);
     }
 }

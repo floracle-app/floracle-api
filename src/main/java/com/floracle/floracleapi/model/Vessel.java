@@ -20,6 +20,8 @@ public class Vessel {
     private UUID id;
     @Column(name = "plant_id")
     private UUID plantId;
+    @OneToOne(mappedBy = "vessel", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private VesselSensor sensor;
     @Column(nullable = false)
     private UUID zoneId;
     private String vesselLabel;

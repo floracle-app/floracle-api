@@ -1,0 +1,121 @@
+"""
+Unit and Integration Tests for Floracle ML Engine
+"""
+
+import unittest
+from datetime import datetime, timedelta
+from predictor import WateringPredictor
+from synthetic_data import generate_drying_cycle
+
+
+class TestWateringPredictor(unittest.TestCase):
+
+    def setUp(self):
+        self.predictor = WateringPredictor()
+        self.vessel_id = "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+        self.plant_info = {
+            "moisture_min": 25,
+            "moisture_max": 80,
+            "watering_benchmark_days": 7,
+        }
+        self.vessel_info = {
+            "vessel_size": 8,  # 8-inch pot
+            "soil_type": "Standard Potting Mix",
+        }
+
+    def test_cold_start_fallback(self):
+        """When fewer than 3 readings are available, fallback to Tier 1 Cold Start."""
+        readings = [
+            {"recorded_at": datetime.now().isoformat(), "soil_moisture": 70}
+        ]
+        result = self.predictor.predict(
+            vessel_id=self.vessel_id,
+            vessel_readings=readings,
+            plant_info=self.plant_info,
+            vessel_info=self.vessel_info,
+        )
+
+        self.assertEqual(result["tier_used"], "TIER_1_COLD_START")
+        self.assertEqual(result["vessel_id"], self.vessel_id)
+        self.assertEqual(result["prediction_type_id"], WateringPredictor.DEFAULT_PREDICTION_TYPE_ID)
+        self.assertGreater(result["hours_remaining"], 0)
+        self.assertEqual(result["confidence"], 0.65)
+        print("\n[PASS] Cold Start Test:", result)
+
+    def test_active_drying_cycle_tier2(self):
+        """With 3 days of drying telemetry, Tier 2 regression accurately forecasts depletion."""
+        start_time = datetime.now() - timedelta(days=3)
+        vessel_readings, zone_readings = generate_drying_cycle(
+            start_time=start_time,
+            days=3.0,
+            initial_moisture=80.0,
+            drying_rate_per_day=10.0,  # ~10% drop per day
+            pot_size_inches=8,
+            noise_std=0.5,
+        )
+
+        result = self.predictor.predict(
+            vessel_id=self.vessel_id,
+            vessel_readings=vessel_readings,
+            plant_info=self.plant_info,
+            vessel_info=self.vessel_info,
+            zone_readings=zone_readings,
+        )
+
+        self.assertEqual(result["tier_used"], "TIER_2_REGRESSION")
+        self.assertGreater(result["confidence"], 0.80)
+        self.assertGreater(result["hours_remaining"], 20.0)
+        self.assertLess(result["hours_remaining"], 80.0)
+        print("\n[PASS] Active Drying Regression Test:", result)
+
+    def test_watering_spike_detection(self):
+        """Telemetry with a watering spike correctly resets to the newest drying cycle."""
+        base_time = datetime.now() - timedelta(days=4)
+        # Cycle 1: Drying from 50 to 20
+        c1 = [
+            {"recorded_at": (base_time + timedelta(hours=i)).isoformat(), "soil_moisture": 50 - i}
+            for i in range(25)
+        ]
+        # Watering Event: Jumps to 85%
+        water_time = base_time + timedelta(hours=26)
+        c2 = [
+            {"recorded_at": (water_time + timedelta(hours=i)).isoformat(), "soil_moisture": 85 - (i * 0.5)}
+            for i in range(20)
+        ]
+
+        combined = c1 + c2
+        result = self.predictor.predict(
+            vessel_id=self.vessel_id,
+            vessel_readings=combined,
+            plant_info=self.plant_info,
+            vessel_info=self.vessel_info,
+        )
+
+        self.assertEqual(result["tier_used"], "TIER_2_REGRESSION")
+        self.assertGreater(result["hours_remaining"], 50.0)
+        print("\n[PASS] Watering Spike Detection Test:", result)
+
+    def test_immediate_water_needed(self):
+        """When moisture is already below critical threshold, flags NEEDS_WATER_NOW."""
+        now = datetime.now()
+        readings = [
+            {"recorded_at": (now - timedelta(hours=6)).isoformat(), "soil_moisture": 26},
+            {"recorded_at": (now - timedelta(hours=3)).isoformat(), "soil_moisture": 24},
+            {"recorded_at": now.isoformat(), "soil_moisture": 20},  # below min of 25
+        ]
+
+        result = self.predictor.predict(
+            vessel_id=self.vessel_id,
+            vessel_readings=readings,
+            plant_info=self.plant_info,
+            vessel_info=self.vessel_info,
+        )
+
+        self.assertEqual(result["status"], "NEEDS_WATER_NOW")
+        self.assertEqual(result["hours_remaining"], 0.0)
+        self.assertEqual(result["predicted_date"], str(now.date()))
+        print("\n[PASS] Immediate Water Needed Test:", result)
+
+
+if __name__ == "__main__":
+    unittest.main()

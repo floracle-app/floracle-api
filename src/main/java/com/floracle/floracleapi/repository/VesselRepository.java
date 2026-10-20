@@ -10,4 +10,5 @@ import java.util.UUID;
 @Repository
 public interface VesselRepository extends JpaRepository<Vessel, UUID> {
     List<Vessel> findByZoneId(UUID zoneId);
+
 }
