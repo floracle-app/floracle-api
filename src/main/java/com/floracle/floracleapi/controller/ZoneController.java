@@ -1,7 +1,9 @@
 package com.floracle.floracleapi.controller;
 
 import com.floracle.floracleapi.dto.ZoneDataDto;
+import com.floracle.floracleapi.model.VesselData;
 import com.floracle.floracleapi.model.Zone;
+import com.floracle.floracleapi.model.ZoneData;
 import com.floracle.floracleapi.repository.ZoneRepository;
 import com.floracle.floracleapi.service.ZoneDataService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,7 +14,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping(path = "/zone")
+@RequestMapping(path = "/api/zones")
 public class ZoneController {
 
     private final ZoneDataService zoneDataService;
@@ -28,7 +30,7 @@ public class ZoneController {
     }
 
     //I added this endpoint to create a zone for a user.
-    @PostMapping
+    @PostMapping("/create")
     public ResponseEntity<Zone> createZone(@RequestBody CreateZoneRequest req) {
         if (req.userId() == null || req.name() == null || req.name().isBlank()) {
             return ResponseEntity.badRequest().build();
@@ -45,19 +47,27 @@ public class ZoneController {
     }
 
     @PostMapping(path = "/update")
-    public void receiveReading(@RequestBody ZoneDataDto data) {
+    public ZoneData receiveReading(@RequestBody ZoneDataDto data) {
 
-        System.out.printf("Soil Moisture: %d", data.getConvertedValue());
-        System.out.println("%");
+        return zoneDataService.createZoneData(data);
 
-        System.out.println(data.toString());
-        //return zoneDataService.createZoneData(data);
+    }
+
+    @PostMapping(path = "/test")
+    public void receiveReading(@RequestBody String rawJson) {
+
+        System.out.println(rawJson);
 
     }
 
     @GetMapping(value = "/getData/{id}")
-    public void viewData(@PathVariable long id) {
-        // return zoneDataService.getAll(id);
+    public List<ZoneData> viewData(@PathVariable UUID id) {
+        return zoneDataService.getAll(id);
+    }
+
+    @GetMapping(value = "/getData/sensor/{sensorId}")
+    public List<ZoneData> getDataBySensor(@PathVariable String sensorId) {
+        return zoneDataService.findBySensor(sensorId);
     }
 
 }

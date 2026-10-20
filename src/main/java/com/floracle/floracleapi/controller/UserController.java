@@ -23,7 +23,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @RestController
-@RequestMapping(path = "/users")
+@RequestMapping(path = "/api/users")
 public class UserController {
     private static final Logger logger = LoggerFactory.getLogger(UserController.class);
     private final UserService userService;
@@ -41,7 +41,7 @@ public class UserController {
     @PostMapping("/create")
     public UserResponseDto createUser(@RequestBody CreateUserDto userDto){
         User user = userService.createUser(userDto);
-
+        logger.info("Creating new user: {}",  user.getFirstName());
         return UserResponseDto.builder()
                 .id(user.getId().toString())
                 .firstName(user.getFirstName())

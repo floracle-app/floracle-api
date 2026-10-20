@@ -5,8 +5,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.UUID;
 
 @Repository
-public interface ZoneDataRepository extends JpaRepository<ZoneData, Long> {
-    List<ZoneData> findByZoneId(Long id);
+public interface ZoneDataRepository extends JpaRepository<ZoneData, UUID> {
+    List<ZoneData> findByZoneId(UUID id);
+    List<ZoneData> findBySensorId(String  id);
+
 }

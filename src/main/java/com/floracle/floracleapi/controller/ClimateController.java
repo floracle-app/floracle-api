@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping(path = "/climate")
+@RequestMapping(path = "/api/climate")
 public class ClimateController {
 
     private final ClimateService climateService; //TODO FIX
