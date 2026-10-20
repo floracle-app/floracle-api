@@ -3,7 +3,10 @@ package com.floracle.floracleapi.controller;
 import com.floracle.floracleapi.exception.ResourceNotFound;
 import com.floracle.floracleapi.model.Plant;
 import com.floracle.floracleapi.service.PlantService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.http.HttpStatus;
+import java.util.List;
 
 import java.util.UUID;
 
@@ -13,6 +16,7 @@ public class PlantController {
 
     private final PlantService plantService;
 
+    @Autowired
     public PlantController(PlantService plantService){
         this.plantService = plantService;
     }
@@ -25,5 +29,12 @@ public class PlantController {
     @GetMapping("/{id}")
     public Plant getPlant(@PathVariable UUID id){
         return plantService.findById(id).orElseThrow(() -> new ResourceNotFound("Plant not found"));
+    }
+
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deletePlant(@PathVariable UUID id){
+        if (!plantService.deleteById(id)) throw new ResourceNotFound("Plant not found");
     }
 }

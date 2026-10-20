@@ -1,6 +1,5 @@
 package com.floracle.floracleapi.repository;
 
-import com.floracle.floracleapi.model.VesselData;
 import com.floracle.floracleapi.model.VesselSensor;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;

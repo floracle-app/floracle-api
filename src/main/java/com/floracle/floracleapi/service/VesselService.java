@@ -1,12 +1,9 @@
 package com.floracle.floracleapi.service;
 
-import com.floracle.floracleapi.dto.VesselDataDto;
+
 import com.floracle.floracleapi.dto.VesselDto;
-import com.floracle.floracleapi.dto.ZoneDataDto;
 import com.floracle.floracleapi.model.Vessel;
-import com.floracle.floracleapi.model.VesselData;
 import com.floracle.floracleapi.model.VesselSensor;
-import com.floracle.floracleapi.model.ZoneData;
 import com.floracle.floracleapi.repository.VesselRepository;
 import com.floracle.floracleapi.repository.VesselSensorRepository;
 import org.springframework.beans.factory.annotation.Autowired;
