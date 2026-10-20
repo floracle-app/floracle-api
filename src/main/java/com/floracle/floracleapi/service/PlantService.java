@@ -2,6 +2,7 @@ package com.floracle.floracleapi.service;
 
 import com.floracle.floracleapi.model.Plant;
 import com.floracle.floracleapi.repository.PlantRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -12,7 +13,7 @@ import java.util.UUID;
 public class PlantService {
 
     private final PlantRepository plantRepository;
-
+    @Autowired
     public PlantService(PlantRepository plantRepository){
         this.plantRepository = plantRepository;
     }
@@ -33,9 +34,6 @@ public class PlantService {
         return plantRepository.save(plant);
     }
 
-    public List<Plant> findByVesselId(UUID vesselId){
-        return plantRepository.findByVesselId(vesselId);
-    }
 
     public boolean deleteById(UUID id){
         if (!plantRepository.existsById(id)) return false;
