@@ -26,6 +26,11 @@ public class PlantController {
         return plantService.createPlant(plant);
     }
 
+        @GetMapping("/search")
+    public List<Plant> searchPlants(@RequestParam String q){
+        return plantService.search(q);
+    }
+
     @GetMapping("/{id}")
     public Plant getPlant(@PathVariable UUID id){
         return plantService.findById(id).orElseThrow(() -> new ResourceNotFound("Plant not found"));

@@ -26,6 +26,13 @@ public class PlantService {
         return plantRepository.findById(id);
     }
 
+        public List<Plant> search(String q){
+        if (q == null || q.trim().length() < 2) return List.of();
+        String t = q.trim();
+        return plantRepository
+            .findTop20ByCommonNameContainingIgnoreCaseOrSpeciesContainingIgnoreCase(t, t);
+    }
+
     public Plant createPlant(Plant plant){
         if (plant.getId() != null) {
             Optional<Plant> existingPlant = this.findById(plant.getId());
