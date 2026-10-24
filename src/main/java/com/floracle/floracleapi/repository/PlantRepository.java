@@ -11,4 +11,5 @@ import java.util.Optional;
 @Repository
 public interface PlantRepository extends JpaRepository<Plant, UUID> {
     Optional<Plant> findBySpeciesIgnoreCase(String species);
+    List<Plant> findTop20ByCommonNameContainingIgnoreCaseOrSpeciesContainingIgnoreCase(String commonName, String species);
 }
