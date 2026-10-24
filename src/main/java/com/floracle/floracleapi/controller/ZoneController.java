@@ -1,7 +1,6 @@
 package com.floracle.floracleapi.controller;
 
 import com.floracle.floracleapi.dto.ZoneDataDto;
-import com.floracle.floracleapi.model.VesselData;
 import com.floracle.floracleapi.model.Zone;
 import com.floracle.floracleapi.model.ZoneData;
 import com.floracle.floracleapi.repository.ZoneRepository;
