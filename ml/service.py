@@ -1,7 +1,7 @@
 """
-Floracle ML Microservice
+Floracle ML & AI Advisor Microservice
 Lightweight REST API service built on Python standard library (no extra pip dependencies required).
-Runs on port 8082 to serve prediction requests for Spring Boot and developers.
+Runs on port 8082 to serve prediction and plant health diagnostic requests.
 """
 
 from http.server import HTTPServer, BaseHTTPRequestHandler
@@ -10,9 +10,11 @@ import sys
 from datetime import datetime, timedelta
 from predictor import WateringPredictor
 from synthetic_data import generate_drying_cycle
+from advisor import PlantHealthAdvisor
 
 PORT = 8082
 predictor = WateringPredictor()
+advisor = PlantHealthAdvisor()
 
 
 class PredictionRequestHandler(BaseHTTPRequestHandler):
@@ -37,7 +39,6 @@ class PredictionRequestHandler(BaseHTTPRequestHandler):
                 "timestamp": datetime.now().isoformat(),
             }).encode("utf-8"))
         elif self.path.startswith("/simulate/"):
-            # /simulate/<pot_size>/<days>
             parts = self.path.strip("/").split("/")
             pot_size = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 8
             days = float(parts[2]) if len(parts) > 2 else 3.0
@@ -86,6 +87,30 @@ class PredictionRequestHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 self._set_headers(400)
                 self.wfile.write(json.dumps({"error": str(e)}).encode("utf-8"))
+
+        elif self.path in ["/diagnose", "/advisor"]:
+            try:
+                content_length = int(self.headers.get("Content-Length", 0))
+                body = self.rfile.read(content_length).decode("utf-8")
+                payload = json.loads(body)
+
+                plant_name = payload.get("plant_name", "Houseplant")
+                observation = payload.get("observation", "")
+                sensor_summary = payload.get("sensor_summary", {})
+                plant_limits = payload.get("plant_limits", {})
+
+                diagnosis = advisor.diagnose(
+                    plant_name=plant_name,
+                    user_observation=observation,
+                    sensor_summary=sensor_summary,
+                    plant_limits=plant_limits
+                )
+
+                self._set_headers(200)
+                self.wfile.write(json.dumps(diagnosis, indent=2).encode("utf-8"))
+            except Exception as e:
+                self._set_headers(400)
+                self.wfile.write(json.dumps({"error": str(e)}).encode("utf-8"))
         else:
             self._set_headers(404)
             self.wfile.write(json.dumps({"error": "Endpoint not found"}).encode("utf-8"))
@@ -93,11 +118,11 @@ class PredictionRequestHandler(BaseHTTPRequestHandler):
 
 def run_server(port=PORT):
     server = HTTPServer(("0.0.0.0", port), PredictionRequestHandler)
-    print(f"[Floracle ML] Microservice running on http://localhost:{port}")
+    print(f"[Floracle ML & Advisor] Microservice running on http://localhost:{port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\n[Floracle ML] Server stopped.")
+        print("\n[Floracle ML & Advisor] Server stopped.")
         server.server_close()
 
 
