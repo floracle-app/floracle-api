@@ -26,10 +26,22 @@ public class PlantController {
         return plantService.createPlant(plant);
     }
 
+        @GetMapping("/search")
+    public List<Plant> searchPlants(@RequestParam String q){
+        return plantService.search(q);
+    }
+
     @GetMapping("/{id}")
     public Plant getPlant(@PathVariable UUID id){
         return plantService.findById(id).orElseThrow(() -> new ResourceNotFound("Plant not found"));
     }
+
+    @PostMapping("/from-lookup/{pid}")
+    public Plant fromLookup(@PathVariable String pid){
+    Plant p = plantService.getOrCreateFromLookup(pid);
+    if (p == null) throw new ResourceNotFound("Plant not found");
+    return p;
+}
 
 
     @DeleteMapping("/{id}")
