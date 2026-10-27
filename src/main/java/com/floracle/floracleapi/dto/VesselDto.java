@@ -12,7 +12,8 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 public class VesselDto {
-    private String id;
+    private UUID id;
+    private String sensorId;
     private UUID zoneId;
     private UUID plantId;
     private String vesselLabel;

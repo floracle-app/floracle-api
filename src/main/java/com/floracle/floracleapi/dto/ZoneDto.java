@@ -15,6 +15,7 @@ import java.util.UUID;
 
 public class ZoneDto {
     private UUID id;
+    private UUID userId;
     private String name;
     private List<VesselDto> vessels;
 

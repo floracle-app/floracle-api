@@ -1,11 +1,14 @@
 package com.floracle.floracleapi.controller;
 
+import com.floracle.floracleapi.dto.CreateVesselDto;
 import com.floracle.floracleapi.dto.VesselDataDto;
 import com.floracle.floracleapi.dto.VesselDto;
 import com.floracle.floracleapi.model.Vessel;
 import com.floracle.floracleapi.model.VesselData;
 import com.floracle.floracleapi.service.VesselDataService;
 import com.floracle.floracleapi.service.VesselService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -16,7 +19,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/vessels")
 public class VesselController {
-
+    private static final Logger logger = LoggerFactory.getLogger(VesselController.class);
     private final VesselService vesselService;
     private final VesselDataService vesselDataService;
 
@@ -27,7 +30,8 @@ public class VesselController {
     }
 
     @PostMapping("/create")
-    public ResponseEntity<Vessel> createVessel(@RequestBody VesselDto vessel) {
+    public ResponseEntity<Vessel> createVessel(@RequestBody CreateVesselDto vessel) {
+        System.out.println("got here: create controller");
         Vessel savedVessel = vesselService.createVessel(vessel);
         return ResponseEntity.ok(savedVessel);
     }
@@ -44,7 +48,7 @@ public class VesselController {
 
     @PostMapping(path = "/update")
     public VesselData receiveReading(@RequestBody VesselDataDto data) {
-
+        logger.info("The payload: " + String.valueOf(data));
         return vesselDataService.createVesselData(data);
 
     }

@@ -1,6 +1,7 @@
 package com.floracle.floracleapi.service;
 
 
+import com.floracle.floracleapi.dto.CreateVesselDto;
 import com.floracle.floracleapi.dto.VesselDto;
 import com.floracle.floracleapi.model.Vessel;
 import com.floracle.floracleapi.model.VesselSensor;
@@ -24,18 +25,15 @@ public class VesselService {
         this.vesselSensorRepository = vesselSensorRepository;
     }
 
-    public Vessel createVessel(VesselDto vesselDto) {
-        //HACKY - ONLY FOR DEMO - Hardcode the Nano
-        String sensorId = "E8:F6:0A:D5:13:44";
-        VesselSensor sensor = vesselSensorRepository.findById(sensorId).orElseGet(()->{
-            return VesselSensor.builder()
-                    .id(sensorId)
-                    .model("nano")
-                    .build();
-        });
+    public Vessel createVessel(CreateVesselDto vesselDto) {
+        System.out.println("got  here: create service");
+        String sensorId = vesselDto.getSensorId();
+        VesselSensor sensor = vesselSensorRepository.findById(sensorId).orElseGet(()-> VesselSensor.builder()
+                .id(sensorId)
+                .model("nano")
+                .build());
         Vessel vessel = Vessel.builder()
-                .zoneId(vesselDto.getZoneId())
-                .plantId(vesselDto.getPlantId())
+                .zoneId(UUID.fromString(vesselDto.getZoneId()))
                 .vesselLabel(vesselDto.getVesselLabel())
                 .vesselSize(vesselDto.getVesselSize())
                 .sensor(sensor)
