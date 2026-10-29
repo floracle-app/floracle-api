@@ -26,11 +26,12 @@ public class AlertController {
         this.checkJob = checkJob;
     }
 
-    /** both filters optional */
+    /** all filters optional; userId limits the list to alerts for that user's vessels */
     @GetMapping
-    public List<AlertDto> list(@RequestParam(required = false) UUID vesselId,
+    public List<AlertDto> list(@RequestParam(required = false) UUID userId,
+                               @RequestParam(required = false) UUID vesselId,
                                @RequestParam(required = false) Boolean resolved) {
-        return alertService.list(vesselId, resolved);
+        return alertService.list(userId, vesselId, resolved);
     }
 
     @GetMapping("/{id}")
