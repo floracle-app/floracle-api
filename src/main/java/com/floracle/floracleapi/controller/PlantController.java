@@ -36,6 +36,13 @@ public class PlantController {
         return plantService.findById(id).orElseThrow(() -> new ResourceNotFound("Plant not found"));
     }
 
+    @PostMapping("/from-lookup/{pid}")
+    public Plant fromLookup(@PathVariable String pid){
+    Plant p = plantService.getOrCreateFromLookup(pid);
+    if (p == null) throw new ResourceNotFound("Plant not found");
+    return p;
+}
+
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
