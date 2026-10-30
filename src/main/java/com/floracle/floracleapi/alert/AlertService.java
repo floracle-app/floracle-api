@@ -1,6 +1,6 @@
 package com.floracle.floracleapi.alert;
 
-import com.floracle.floracleapi.exception.ResourceNotFound; // TODO: change if ResourceNotFound lives in a different package (Shift twice, search ResourceNotFound)
+import com.floracle.floracleapi.exception.ResourceNotFound;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,16 +27,25 @@ public class AlertService {
 
     private final VesselAlertRepository alerts;
     private final SuggestionRepository suggestions;
+    private final UserVesselLookup userVessels;
 
-    public AlertService(VesselAlertRepository alerts, SuggestionRepository suggestions) {
+    public AlertService(VesselAlertRepository alerts, SuggestionRepository suggestions, UserVesselLookup userVessels) {
         this.alerts = alerts;
         this.suggestions = suggestions;
+        this.userVessels = userVessels;
     }
 
     // ------------------------------------------------------------------ reading
 
+    /** All alerts, optionally for one vessel and/or only open or resolved ones. */
     @Transactional(readOnly = true)
     public List<AlertDto> list(UUID vesselId, Boolean resolved) {
+        return list(null, vesselId, resolved);
+    }
+
+    /** Same as above, and when {@code userId} is given, only alerts for vessels that user owns. */
+    @Transactional(readOnly = true)
+    public List<AlertDto> list(UUID userId, UUID vesselId, Boolean resolved) {
         List<VesselAlert> found;
         if (vesselId == null) {
             found = resolved == null ? alerts.findAllByOrderByCreatedAtDesc()
@@ -46,6 +55,10 @@ public class AlertService {
             found = resolved == null ? alerts.findByVesselIdOrderByCreatedAtDesc(vesselId)
                     : resolved ? alerts.findByVesselIdAndResolvedAtIsNotNullOrderByCreatedAtDesc(vesselId)
                     : alerts.findByVesselIdAndResolvedAtIsNullOrderByCreatedAtDesc(vesselId);
+        }
+        if (userId != null) {
+            Set<UUID> mine = userVessels.vesselIdsFor(userId);
+            found = found.stream().filter(a -> mine.contains(a.getVesselId())).toList();
         }
         return found.stream().map(AlertDto::from).toList();
     }
