@@ -28,11 +28,16 @@ public class AlertService {
     private final VesselAlertRepository alerts;
     private final SuggestionRepository suggestions;
     private final UserVesselLookup userVessels;
+    private final AlertDtoMapper mapper;
 
-    public AlertService(VesselAlertRepository alerts, SuggestionRepository suggestions, UserVesselLookup userVessels) {
+    public AlertService(VesselAlertRepository alerts,
+                        SuggestionRepository suggestions,
+                        UserVesselLookup userVessels,
+                        AlertDtoMapper mapper) {
         this.alerts = alerts;
         this.suggestions = suggestions;
         this.userVessels = userVessels;
+        this.mapper = mapper;
     }
 
     // ------------------------------------------------------------------ reading
@@ -60,12 +65,12 @@ public class AlertService {
             Set<UUID> mine = userVessels.vesselIdsFor(userId);
             found = found.stream().filter(a -> mine.contains(a.getVesselId())).toList();
         }
-        return found.stream().map(AlertDto::from).toList();
+        return mapper.toDtos(found);
     }
 
     @Transactional(readOnly = true)
     public AlertDto get(UUID id) {
-        return AlertDto.from(find(id));
+        return mapper.toDto(find(id));
     }
 
     /** The user marks an alert as handled. */
@@ -76,7 +81,7 @@ public class AlertService {
             a.setResolvedAt(Instant.now());
             alerts.save(a);
         }
-        return AlertDto.from(a);
+        return mapper.toDto(a);
     }
 
     private VesselAlert find(UUID id) {
@@ -135,7 +140,7 @@ public class AlertService {
                 alerts.save(a);
             }
         }
-        return created.stream().map(AlertDto::from).toList();
+        return mapper.toDtos(created);
     }
 
     private static boolean isOffline(ReadingSnapshot newest, Instant now) {
