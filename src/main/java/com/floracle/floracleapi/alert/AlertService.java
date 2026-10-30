@@ -1,6 +1,6 @@
 package com.floracle.floracleapi.alert;
 
-import com.floracle.floracleapi.exception.ResourceNotFound; // TODO: change if ResourceNotFound lives in a different package (Shift twice, search ResourceNotFound)
+import com.floracle.floracleapi.exception.ResourceNotFound;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,16 +27,30 @@ public class AlertService {
 
     private final VesselAlertRepository alerts;
     private final SuggestionRepository suggestions;
+    private final UserVesselLookup userVessels;
+    private final AlertDtoMapper mapper;
 
-    public AlertService(VesselAlertRepository alerts, SuggestionRepository suggestions) {
+    public AlertService(VesselAlertRepository alerts,
+                        SuggestionRepository suggestions,
+                        UserVesselLookup userVessels,
+                        AlertDtoMapper mapper) {
         this.alerts = alerts;
         this.suggestions = suggestions;
+        this.userVessels = userVessels;
+        this.mapper = mapper;
     }
 
     // ------------------------------------------------------------------ reading
 
+    /** All alerts, optionally for one vessel and/or only open or resolved ones. */
     @Transactional(readOnly = true)
     public List<AlertDto> list(UUID vesselId, Boolean resolved) {
+        return list(null, vesselId, resolved);
+    }
+
+    /** Same as above, and when {@code userId} is given, only alerts for vessels that user owns. */
+    @Transactional(readOnly = true)
+    public List<AlertDto> list(UUID userId, UUID vesselId, Boolean resolved) {
         List<VesselAlert> found;
         if (vesselId == null) {
             found = resolved == null ? alerts.findAllByOrderByCreatedAtDesc()
@@ -47,12 +61,16 @@ public class AlertService {
                     : resolved ? alerts.findByVesselIdAndResolvedAtIsNotNullOrderByCreatedAtDesc(vesselId)
                     : alerts.findByVesselIdAndResolvedAtIsNullOrderByCreatedAtDesc(vesselId);
         }
-        return found.stream().map(AlertDto::from).toList();
+        if (userId != null) {
+            Set<UUID> mine = userVessels.vesselIdsFor(userId);
+            found = found.stream().filter(a -> mine.contains(a.getVesselId())).toList();
+        }
+        return mapper.toDtos(found);
     }
 
     @Transactional(readOnly = true)
     public AlertDto get(UUID id) {
-        return AlertDto.from(find(id));
+        return mapper.toDto(find(id));
     }
 
     /** The user marks an alert as handled. */
@@ -63,7 +81,7 @@ public class AlertService {
             a.setResolvedAt(Instant.now());
             alerts.save(a);
         }
-        return AlertDto.from(a);
+        return mapper.toDto(a);
     }
 
     private VesselAlert find(UUID id) {
@@ -122,7 +140,7 @@ public class AlertService {
                 alerts.save(a);
             }
         }
-        return created.stream().map(AlertDto::from).toList();
+        return mapper.toDtos(created);
     }
 
     private static boolean isOffline(ReadingSnapshot newest, Instant now) {
