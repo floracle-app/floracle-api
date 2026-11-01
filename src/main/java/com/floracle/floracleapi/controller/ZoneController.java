@@ -1,8 +1,11 @@
 package com.floracle.floracleapi.controller;
 
 import com.floracle.floracleapi.dto.ZoneDataDto;
+import com.floracle.floracleapi.exception.ResourceNotFound;
+import com.floracle.floracleapi.model.User;
 import com.floracle.floracleapi.model.Zone;
 import com.floracle.floracleapi.model.ZoneData;
+import com.floracle.floracleapi.repository.UserRepository;
 import com.floracle.floracleapi.repository.ZoneRepository;
 import com.floracle.floracleapi.service.ZoneDataService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,14 +21,16 @@ public class ZoneController {
 
     private final ZoneDataService zoneDataService;
     private final ZoneRepository zoneRepository;
+    private final UserRepository userRepository;
 
    
     public record CreateZoneRequest(UUID userId, String name) {}
 
     @Autowired
-    public ZoneController(ZoneDataService zoneDataService, ZoneRepository zoneRepository) {
+    public ZoneController(ZoneDataService zoneDataService, ZoneRepository zoneRepository, UserRepository userRepository) {
         this.zoneDataService = zoneDataService;
         this.zoneRepository = zoneRepository;
+        this.userRepository = userRepository;
     }
 
     //I added this endpoint to create a zone for a user.
@@ -34,8 +39,12 @@ public class ZoneController {
         if (req.userId() == null || req.name() == null || req.name().isBlank()) {
             return ResponseEntity.badRequest().build();
         }
+        User user = userRepository.findById(req.userId).orElseThrow(()-> new ResourceNotFound("user not found"));
         Zone saved = zoneRepository.save(
-                Zone.builder().userId(req.userId()).name(req.name().trim()).build());
+                Zone.builder()
+                        .user(user)
+                        .name(req.name().trim())
+                        .build());
         return ResponseEntity.ok(saved);
     }
 
