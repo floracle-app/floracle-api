@@ -23,19 +23,19 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 @Table(name = "zone_data")
+@IdClass(ZoneDataId.class)
 public class ZoneData {
-
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID dataId;
     private UUID zoneId;
-    //TODO this should be removed eventually
-    private String sensorId;
+    @Id
+    @Column(nullable = false)
+    @Builder.Default
+    private LocalDateTime valTimestamp = LocalDateTime.now();
     private double ambientTemperature;
     private double ambientHumidity;
     private double lux;
-    @Builder.Default
-    @CreationTimestamp
-    private LocalDateTime valTimestamp = LocalDateTime.now();
+
+
 }
 
