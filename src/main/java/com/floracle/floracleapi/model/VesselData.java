@@ -22,7 +22,8 @@ public class VesselData {
     private UUID vesselId;
     @Id
     @Column(nullable = false)
-    private LocalDateTime valTimestamp;
+    @Builder.Default
+    private LocalDateTime valTimestamp = LocalDateTime.now();
     private double soilTemperature;
     private int rawMoisture;
     private int moisturePercent;

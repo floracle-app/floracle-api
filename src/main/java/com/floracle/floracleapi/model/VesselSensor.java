@@ -24,12 +24,10 @@ public class VesselSensor {
     @JsonIgnoreProperties("sensor")
     private Vessel vessel;
     private String model;
-    @Column(name = "dry_val")
     private Integer dryVal;
-    @Column(name = "wet_val")
     private Integer wetVal;
-    @Column(name = "paired_at")
-    private LocalDateTime pairedAt;
-    @Column(name = "last_calibrated")
+    @Builder.Default
+    private LocalDateTime pairedAt = LocalDateTime.now();
     private LocalDateTime lastCalibrated;
+
 }

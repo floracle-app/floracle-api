@@ -68,16 +68,17 @@ public class UserController {
         String email = loginRequest.getEmail();
         String password = loginRequest.getPassword();
         logger.info("Processing request for user: {}", email );
+        logger.info("email: {}, password: {}", email, password);
         Optional<User> userOpt = userService.getUserByEmail(email);
         if (userOpt.isEmpty()) {
-            throw new ResourceNotFound("Invalid credentials");
+            throw new ResourceNotFound("Invalid email");
         }
 
         User user = userOpt.get();
         BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
         if (!passwordEncoder.matches(password, user.getPassword())) {
-            throw new ResourceNotFound("Invalid credentials");
+            throw new ResourceNotFound("Invalid password");
         }
 
         return UserResponseDto.builder()

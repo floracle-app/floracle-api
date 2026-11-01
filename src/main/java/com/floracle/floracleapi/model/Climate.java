@@ -31,7 +31,6 @@ public class Climate {
     private Double maxTempC; // Highest regional summer baseline
     @Column(name = "last_updated")
     private LocalDateTime lastUpdated;
-
     @PrePersist
     @PreUpdate
     public void onSave() {
