@@ -44,8 +44,8 @@ public class AlertDtoMapper {
         Set<UUID> plantIds = new HashSet<>();
         for (Vessel v : vessels.findAllById(vesselIds)) {
             vesselById.put(v.getId(), v);
-            if (v.getPlantId() != null) {
-                plantIds.add(v.getPlantId());
+            if (v.getPlant() != null) {
+                plantIds.add(v.getPlant().getId());
             }
         }
 
@@ -57,7 +57,7 @@ public class AlertDtoMapper {
         return alerts.stream().map(a -> {
             Vessel v = vesselById.get(a.getVesselId());
             String label = v == null ? null : v.getVesselLabel();
-            String plantName = v == null || v.getPlantId() == null ? null : plantNameById.get(v.getPlantId());
+            String plantName = v == null || v.getPlant() == null ? null : plantNameById.get(v.getPlant().getId());
             return AlertDto.from(a, label, plantName);
         }).toList();
     }

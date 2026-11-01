@@ -18,15 +18,17 @@ public class Vessel {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-    @Column(name = "plant_id")
-    private UUID plantId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "plant_id", foreignKey = @ForeignKey(name = "fk_vessel_plant"))
+    private Plant plant;
     @OneToOne(mappedBy = "vessel", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @ToString.Exclude // Prevents Lombok infinite loop in toString()
     @EqualsAndHashCode.Exclude // Prevents Lombok infinite loop in equals/hashCode
     @JsonIgnoreProperties("vessel")
     private VesselSensor sensor;
-    @Column(nullable = false)
-    private UUID zoneId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "zone_id", foreignKey = @ForeignKey(name = "fk_vessel_zone"))
+    private Zone zone;
     private String vesselLabel;
     private String soilType;
     private Integer vesselSize;

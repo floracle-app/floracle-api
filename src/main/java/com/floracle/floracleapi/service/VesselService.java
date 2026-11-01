@@ -3,10 +3,13 @@ package com.floracle.floracleapi.service;
 
 import com.floracle.floracleapi.dto.CreateVesselDto;
 import com.floracle.floracleapi.dto.VesselDto;
+import com.floracle.floracleapi.exception.ResourceNotFound;
 import com.floracle.floracleapi.model.Vessel;
 import com.floracle.floracleapi.model.VesselSensor;
+import com.floracle.floracleapi.model.Zone;
 import com.floracle.floracleapi.repository.VesselRepository;
 import com.floracle.floracleapi.repository.VesselSensorRepository;
+import com.floracle.floracleapi.repository.ZoneRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -17,12 +20,15 @@ import java.util.UUID;
 public class VesselService {
 
     private final VesselRepository vesselRepository;
+    private final ZoneRepository zoneRepository;
     private final VesselSensorRepository vesselSensorRepository;
 
+
     @Autowired
-    public VesselService(VesselRepository vesselRepository, VesselSensorRepository vesselSensorRepository) {
+    public VesselService(VesselRepository vesselRepository, VesselSensorRepository vesselSensorRepository, final ZoneRepository zoneRepository) {
         this.vesselRepository = vesselRepository;
         this.vesselSensorRepository = vesselSensorRepository;
+        this.zoneRepository = zoneRepository;
     }
 
     public Vessel createVessel(CreateVesselDto vesselDto) {
@@ -32,8 +38,10 @@ public class VesselService {
                 .id(sensorId)
                 .model("nano")
                 .build());
+        UUID zoneId = UUID.fromString(vesselDto.getZoneId());
+        Zone zone = zoneRepository.findById(zoneId).orElseThrow(() -> new ResourceNotFound("Zone not found: " + zoneId));
         Vessel vessel = Vessel.builder()
-                .zoneId(UUID.fromString(vesselDto.getZoneId()))
+                .zone(zone)
                 .vesselLabel(vesselDto.getVesselLabel())
                 .vesselSize(vesselDto.getVesselSize())
                 .sensor(sensor)

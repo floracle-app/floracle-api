@@ -68,8 +68,8 @@ public class VesselAlertInputsImpl implements VesselAlertInputs {
     @Transactional(readOnly = true)
     public Optional<PlantRanges> rangesFor(UUID vesselId) {
         return vessels.findById(vesselId)
-                .map(Vessel::getPlantId)
-                .flatMap(plants::findById)
+                .map(Vessel::getPlant)
+//                .flatMap(plants::findById)
                 .map(p -> new PlantRanges(
                         d(p.getMoistureMin()), d(p.getMoistureMax()),
                         d(p.getLightMin()), d(p.getLightMax()),
@@ -95,10 +95,10 @@ public class VesselAlertInputsImpl implements VesselAlertInputs {
     @Transactional(readOnly = true)
     public boolean notificationsEnabled(UUID vesselId) {
         return vessels.findById(vesselId)
-                .map(Vessel::getZoneId)
-                .flatMap(zones::findById)
-                .map(Zone::getUserId)
-                .flatMap(users::findById)
+                .map(Vessel::getZone)
+                //.flatMap(zones::findById)
+                .map(Zone::getUser)
+                //.flatMap(users::findById)
                 .map(User::getNotificationsEnabled)
                 .orElse(true);
     }
