@@ -2,6 +2,7 @@ package com.floracle.floracleapi.alert;
 
 import com.floracle.floracleapi.model.Plant;
 import com.floracle.floracleapi.model.Vessel;
+import com.floracle.floracleapi.model.Zone;
 import com.floracle.floracleapi.repository.PlantRepository;
 import com.floracle.floracleapi.repository.VesselRepository;
 import org.junit.jupiter.api.Test;
@@ -38,7 +39,10 @@ class AlertDtoMapperTest {
     @Test
     void addsTheVesselLabelAndPlantName() {
         when(vessels.findAllById(anyIterable())).thenReturn(List.of(
-                Vessel.builder().id(vesselId).plantId(plantId).zoneId(UUID.randomUUID()).vesselLabel("Birdie").build()));
+                Vessel.builder().id(vesselId)
+                        .plant(Plant.builder().id(plantId).build())
+                        .zone(Zone.builder().id(UUID.randomUUID()).build())
+                        .vesselLabel("Birdie").build()));
         when(plants.findAllById(anyIterable())).thenReturn(List.of(
                 Plant.builder().id(plantId).commonName("Monstera").build()));
 
@@ -52,7 +56,9 @@ class AlertDtoMapperTest {
     @Test
     void leavesNamesEmptyWhenTheVesselHasNoPlant() {
         when(vessels.findAllById(anyIterable())).thenReturn(List.of(
-                Vessel.builder().id(vesselId).zoneId(UUID.randomUUID()).vesselLabel("Birdie").build()));
+                Vessel.builder().id(vesselId)
+                        .zone(Zone.builder().id(UUID.randomUUID()).build())
+                        .vesselLabel("Birdie").build()));
         when(plants.findAllById(anyIterable())).thenReturn(List.of());
 
         AlertDto dto = mapper.toDto(alertFor(vesselId));
