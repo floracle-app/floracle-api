@@ -36,9 +36,10 @@ class VesselAlertInputsImpTest {
     private final RecentReadingRepository readings = mock(RecentReadingRepository.class);
     private final ZoneRepository zones = mock(ZoneRepository.class);
     private final UserRepository users = mock(UserRepository.class);
+    private final RecentZoneReadingRepository zoneReadings = mock(RecentZoneReadingRepository.class);
 
     private final VesselAlertInputsImpl inputs =
-            new VesselAlertInputsImpl(sensors, vessels, plants, readings, zones, users);
+            new VesselAlertInputsImpl(sensors, vessels, plants, readings, zones, users, zoneReadings);
 
     private final UUID vesselId = UUID.randomUUID();
     private final UUID plantId = UUID.randomUUID();
