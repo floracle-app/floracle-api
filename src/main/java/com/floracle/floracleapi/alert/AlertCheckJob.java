@@ -1,5 +1,6 @@
 package com.floracle.floracleapi.alert;
 
+import com.floracle.floracleapi.push.AlertPushNotifier; // NEW
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -20,11 +21,15 @@ public class AlertCheckJob {
 
     private final AlertService alertService;
     private final Optional<VesselAlertInputs> inputs;
+    private final AlertPushNotifier pushNotifier; // NEW
     private boolean warnedNoInputs = false;
 
-    public AlertCheckJob(AlertService alertService, Optional<VesselAlertInputs> inputs) {
+    public AlertCheckJob(AlertService alertService,
+                         Optional<VesselAlertInputs> inputs,
+                         AlertPushNotifier pushNotifier) { // NEW parameter
         this.alertService = alertService;
         this.inputs = inputs;
+        this.pushNotifier = pushNotifier; // NEW
     }
 
     @Scheduled(
@@ -57,7 +62,19 @@ public class AlertCheckJob {
                     continue; // no plant on this vessel yet
                 }
                 List<ReadingSnapshot> readings = in.latestReadings(vesselId, AlertService.DROP_WINDOW);
-                opened += alertService.processVessel(vesselId, ranges.get(), readings, now).size();
+
+                // keep the newly opened alerts instead of only counting them
+                List<AlertDto> newlyOpened =
+                        alertService.processVessel(vesselId, ranges.get(), readings, now);
+                opened += newlyOpened.size();
+
+                // push to the owner. A push problem must not stop the check or hide the count.
+                try {
+                    pushNotifier.notifyOpened(vesselId,
+                            newlyOpened.stream().map(AlertDto::message).toList());
+                } catch (RuntimeException e) {
+                    log.warn("Push notification failed for vessel {}", vesselId, e);
+                }
             } catch (RuntimeException e) {
                 // One bad vessel must not stop the check for the others
                 log.error("Alert check failed for vessel {}", vesselId, e);
@@ -66,4 +83,3 @@ public class AlertCheckJob {
         return opened;
     }
 }
-
