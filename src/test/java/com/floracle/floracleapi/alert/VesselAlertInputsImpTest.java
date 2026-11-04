@@ -28,7 +28,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-class VesselAlertInputsImplTest {
+class VesselAlertInputsImpTest {
 
     private final VesselSensorRepository sensors = mock(VesselSensorRepository.class);
     private final VesselRepository vessels = mock(VesselRepository.class);
@@ -36,9 +36,10 @@ class VesselAlertInputsImplTest {
     private final RecentReadingRepository readings = mock(RecentReadingRepository.class);
     private final ZoneRepository zones = mock(ZoneRepository.class);
     private final UserRepository users = mock(UserRepository.class);
+    private final RecentZoneReadingRepository zoneReadings = mock(RecentZoneReadingRepository.class);
 
     private final VesselAlertInputsImpl inputs =
-            new VesselAlertInputsImpl(sensors, vessels, plants, readings, zones, users);
+            new VesselAlertInputsImpl(sensors, vessels, plants, readings, zones, users, zoneReadings);
 
     private final UUID vesselId = UUID.randomUUID();
     private final UUID plantId = UUID.randomUUID();
@@ -47,7 +48,7 @@ class VesselAlertInputsImplTest {
 
     @Test
     void activeVesselIds_onlyIncludesVesselsWithAPairedSensor() {
-        Vessel paired = Vessel.builder().id(vesselId).zoneId(zoneId).build();
+        Vessel paired = Vessel.builder().id(vesselId).zone(Zone.builder().id(zoneId).build()).build();
         VesselSensor withVessel = VesselSensor.builder().id("AA:BB").vessel(paired).build();
         VesselSensor unpaired = VesselSensor.builder().id("CC:DD").build();
         when(sensors.findAll()).thenReturn(List.of(withVessel, unpaired));
@@ -57,15 +58,16 @@ class VesselAlertInputsImplTest {
 
     @Test
     void rangesFor_readsTheVesselsPlant() {
-        when(vessels.findById(vesselId)).thenReturn(Optional.of(
-                Vessel.builder().id(vesselId).plantId(plantId).zoneId(zoneId).build()));
-        when(plants.findById(plantId)).thenReturn(Optional.of(Plant.builder()
+        Plant plant = Plant.builder()
                 .id(plantId)
                 .moistureMin(30).moistureMax(60)
                 .lightMin(1000).lightMax(5000)
                 .tempMin(15).tempMax(28)
                 .humidityMin(40).humidityMax(70)
-                .build()));
+                .build();
+        when(vessels.findById(vesselId)).thenReturn(Optional.of(
+                Vessel.builder().id(vesselId).plant(plant)
+                        .zone(Zone.builder().id(zoneId).build()).build()));
 
         PlantRanges r = inputs.rangesFor(vesselId).orElseThrow();
 
@@ -82,7 +84,7 @@ class VesselAlertInputsImplTest {
     @Test
     void rangesFor_isEmptyWhenTheVesselHasNoPlant() {
         when(vessels.findById(vesselId)).thenReturn(Optional.of(
-                Vessel.builder().id(vesselId).zoneId(zoneId).build()));
+                Vessel.builder().id(vesselId).zone(Zone.builder().id(zoneId).build()).build()));
 
         assertTrue(inputs.rangesFor(vesselId).isEmpty());
     }
@@ -131,10 +133,8 @@ class VesselAlertInputsImplTest {
     }
 
     private void givenOwner(User user) {
+        Zone zone = Zone.builder().id(zoneId).user(user).name("Kitchen").build();
         when(vessels.findById(vesselId)).thenReturn(Optional.of(
-                Vessel.builder().id(vesselId).zoneId(zoneId).build()));
-        when(zones.findById(zoneId)).thenReturn(Optional.of(
-                Zone.builder().id(zoneId).userId(userId).name("Kitchen").build()));
-        when(users.findById(userId)).thenReturn(Optional.of(user));
+                Vessel.builder().id(vesselId).zone(zone).build()));
     }
 }
