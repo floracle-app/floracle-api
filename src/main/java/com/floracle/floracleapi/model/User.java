@@ -35,6 +35,7 @@ public class User {
     @Builder.Default
     @ColumnDefault("true")
     private Boolean notificationsEnabled =true;
+    private String expoPushToken;
     @Builder.Default
     @ColumnDefault("180")
     private Integer dataRetentionDays = 180;
