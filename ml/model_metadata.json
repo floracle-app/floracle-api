@@ -1,0 +1,25 @@
+{
+  "model_name": "RandomForestRegressor",
+  "trained_at": "2026-11-04T11:25:16.728087",
+  "training_dataset": "kaggle_iot_soil_moisture.csv",
+  "sample_count": 1560,
+  "features": [
+    "pot_size_inches",
+    "soil_moisture_pct",
+    "soil_temp_c",
+    "ambient_temp_c",
+    "ambient_humidity",
+    "vpd",
+    "log_lux"
+  ],
+  "target": "hours_to_drought",
+  "metrics": {
+    "r2_score": 0.9955,
+    "mae_hours": 2.61,
+    "rmse_hours": 3.89
+  },
+  "hyperparameters": {
+    "scaler": "StandardScaler",
+    "model": "RandomForestRegressor(max_depth=8, min_samples_split=4, random_state=42)"
+  }
+}
