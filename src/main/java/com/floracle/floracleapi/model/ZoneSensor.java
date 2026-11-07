@@ -20,9 +20,9 @@ public class ZoneSensor {
     @Id
     private String id;
 
-//    // Note: Zone model may need to be imported or exist. Assuming it exists since Katie is working on it.
-//    @Column(nullable = false)
-//    private UUID zoneId;
+    /** The zone this sensor measures. Null until the sensor is paired to a zone. */
+    @Column(name = "zone_id")
+    private UUID zoneId;
     private String model;
     private LocalDateTime pairedAt;
 }
