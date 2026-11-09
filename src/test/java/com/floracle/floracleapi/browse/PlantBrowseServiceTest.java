@@ -124,6 +124,41 @@ class PlantBrowseServiceTest {
         assertEquals(List.of("Match"), names);
     }
     @Test
+    void forgiving_keepsOnlyPlantsWithWideLightAndMoistureTolerance() {
+        Plant tolerant = Plant.builder().commonName("Tolerant")
+                .lightMin(1000).lightMax(1000 + PlantBrowseService.MIN_LIGHT_SPREAD)
+                .moistureMin(10).moistureMax(10 + PlantBrowseService.MIN_MOISTURE_SPREAD).build();
+        Plant fussy = Plant.builder().commonName("Fussy")
+                .lightMin(1000).lightMax(1000 + PlantBrowseService.MIN_LIGHT_SPREAD)
+                .moistureMin(40).moistureMax(40 + PlantBrowseService.MIN_MOISTURE_SPREAD - 1).build();
+
+        List<String> names = browse(
+                new PlantBrowseFilter(null, null, null, null, null, null, null, null, true),
+                tolerant, fussy);
+
+        assertEquals(List.of("Tolerant"), names);
+    }
+
+    @Test
+    void forgiving_leavesOutPlantsWithMissingRanges() {
+        Plant noMoisture = Plant.builder().commonName("NoMoisture").lightMin(0).lightMax(50000).build();
+
+        List<String> names = browse(
+                new PlantBrowseFilter(null, null, null, null, null, null, null, null, true), noMoisture);
+
+        assertEquals(List.of(), names);
+    }
+
+    @Test
+    void forgivingOff_doesNotFilter() {
+        Plant noRanges = Plant.builder().commonName("Plain").build();
+
+        List<String> names = browse(
+                new PlantBrowseFilter(null, null, null, null, null, null, null, null, false), noRanges);
+
+        assertEquals(List.of("Plain"), names);
+    }
+    @Test
     void maxMoistureMin_keepsPlantsThatAreHappyWithDrierSoil() {
         Plant dryLover = Plant.builder().commonName("DryLover").moistureMin(10).moistureMax(45).build();
         Plant thirsty = Plant.builder().commonName("Thirsty").moistureMin(40).moistureMax(75).build();

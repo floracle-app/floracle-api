@@ -17,6 +17,10 @@ public class PlantBrowseService {
 
     static final int MAX_RESULTS = 50;
 
+
+    // "Forgiving" plants tolerate at least this wide a range. Set from the plant table's medians.
+    static final int MIN_MOISTURE_SPREAD = 40; // median moisture_max - moisture_min
+    static final int MIN_LIGHT_SPREAD = 0;     // TODO: set to the median of light_max - light_min
     private final PlantRepository plants;
 
     public PlantBrowseService(PlantRepository plants) {
@@ -56,8 +60,23 @@ public class PlantBrowseService {
                 && (p.getMoistureMin() == null || p.getMoistureMin() > f.maxMoistureMin())) {
             return false;
         }
+        if (Boolean.TRUE.equals(f.forgiving()) && !isForgiving(p)) {
+            return false;
+        }
         return true;
     }
+
+    /** Wide tolerance for both light and moisture. A plant missing either range is not promised. */
+    static boolean isForgiving(Plant p) {
+        if (p.getLightMin() == null || p.getLightMax() == null
+                || p.getMoistureMin() == null || p.getMoistureMax() == null) {
+            return false;
+        }
+        return p.getLightMax() - p.getLightMin() >= MIN_LIGHT_SPREAD
+                && p.getMoistureMax() - p.getMoistureMin() >= MIN_MOISTURE_SPREAD;
+    }
+
+
 
     /**
      * True when the plant's range [plantMin, plantMax] overlaps the wanted range. Either wanted

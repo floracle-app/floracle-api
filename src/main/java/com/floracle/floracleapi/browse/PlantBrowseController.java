@@ -10,7 +10,7 @@ import java.util.List;
 
 /**
  * GET /api/plants/browse?lightMin=&lightMax=&tempMin=&tempMax=&petSafe=&minWateringDays=
- *                        &careLevel=&maxMoistureMin=
+ *                        &careLevel=&maxMoistureMin=&forgiving=
  * All parameters are optional. With none, it returns the first plants alphabetically.
  */
 @RestController
@@ -31,8 +31,10 @@ public class PlantBrowseController {
                               @RequestParam(required = false) Boolean petSafe,
                               @RequestParam(required = false) Integer minWateringDays,
                               @RequestParam(required = false) String careLevel,
-                              @RequestParam(required = false) Integer maxMoistureMin) {
+                              @RequestParam(required = false) Integer maxMoistureMin,
+                              @RequestParam(required = false) Boolean forgiving) {
         return service.browse(new PlantBrowseFilter(
-                lightMin, lightMax, tempMin, tempMax, petSafe, minWateringDays, careLevel, maxMoistureMin));
+                lightMin, lightMax, tempMin, tempMax, petSafe, minWateringDays, careLevel,
+                maxMoistureMin, forgiving));
     }
 }
