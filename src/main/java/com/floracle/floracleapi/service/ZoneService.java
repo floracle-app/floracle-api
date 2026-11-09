@@ -46,16 +46,14 @@ public class ZoneService {
         if (sensorId == null || sensorId.isBlank()) {
             throw new IllegalArgumentException("sensorId is required");
         }
-        zoneRepository.findById(zoneId)
+        Zone zone = zoneRepository.findById(zoneId)
                 .orElseThrow(() -> new ResourceNotFound("Zone not found: " + zoneId));
         String id = sensorId.trim();
         ZoneSensor sensor = zoneSensorRepository.findById(id)
                 .orElseGet(() -> ZoneSensor.builder().id(id).model("nano").build());
-        sensor.setZoneId(zoneId);
+        sensor.setZone(zone);
         sensor.setPairedAt(LocalDateTime.now());
-        ZoneSensor saved = zoneSensorRepository.save(sensor);
-        zoneDataRepository.assignZoneToUnassigned(id, zoneId);
-        return saved;
+        return zoneSensorRepository.save(sensor);
     }
 
 }

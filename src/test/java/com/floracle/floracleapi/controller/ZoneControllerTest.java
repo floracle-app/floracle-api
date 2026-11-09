@@ -67,7 +67,7 @@ class ZoneControllerTest {
 
     @Test
     void pairSensor_returnsTheLinkedSensor() {
-        ZoneSensor sensor = ZoneSensor.builder().id("AA:BB:CC:00:7F:20").zoneId(zoneId).build();
+        ZoneSensor sensor = ZoneSensor.builder().id("AA:BB:CC:00:7F:20").build();
         when(zoneService.pairSensor(zoneId, "AA:BB:CC:00:7F:20")).thenReturn(sensor);
 
         ResponseEntity<ZoneSensor> res = controller.pairSensor(zoneId,

@@ -20,7 +20,7 @@ public class Vessel {
     private UUID id;
     @Column(name = "plant_id")
     private UUID plantId;
-    @OneToOne(mappedBy = "vessel", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @OneToOne(mappedBy = "vessel", cascade = CascadeType.ALL, orphanRemoval = true)
     @ToString.Exclude // Prevents Lombok infinite loop in toString()
     @EqualsAndHashCode.Exclude // Prevents Lombok infinite loop in equals/hashCode
     @JsonIgnoreProperties("vessel")

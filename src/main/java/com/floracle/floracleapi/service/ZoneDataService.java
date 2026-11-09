@@ -1,7 +1,9 @@
 package com.floracle.floracleapi.service;
 
 import com.floracle.floracleapi.dto.ZoneDataDto;
+import com.floracle.floracleapi.exception.ResourceNotFound;
 import com.floracle.floracleapi.model.ZoneData;
+import com.floracle.floracleapi.model.ZoneDataId;
 import com.floracle.floracleapi.model.ZoneSensor;
 import com.floracle.floracleapi.repository.ZoneDataRepository;
 import com.floracle.floracleapi.repository.ZoneSensorRepository;
@@ -29,23 +31,22 @@ public class ZoneDataService {
         return zoneDataRepository.findByZoneId(id);
     }
 
-    public Optional<ZoneData> getZoneData(UUID id){
+    public Optional<ZoneData> getZoneData(ZoneDataId id){
         return zoneDataRepository.findById(id);
     }
+
     public ZoneData saveZoneData(ZoneData zoneData){
         return zoneDataRepository.save(zoneData);
     }
+
     public void deleteZoneData(ZoneData zoneData){
         zoneDataRepository.delete(zoneData);
     }
-    /** Readings from a sensor that is not paired to a zone yet are still stored, with no zone. */
+
     public ZoneData createZoneData(ZoneDataDto zoneDataDto){
-        UUID zoneId = zoneSensorRepository.findById(zoneDataDto.getSensorId())
-                .map(ZoneSensor::getZoneId)
-                .orElse(null);
         ZoneData zoneData = ZoneData.builder()
-                .zoneId(zoneId)
-                .sensorId(zoneDataDto.getSensorId())
+                .zoneId(findZoneId(zoneDataDto.getSensorId()))
+                .valTimestamp(LocalDateTime.now())
                 .ambientTemperature(zoneDataDto.getAmbientTemperature())
                 .ambientHumidity(zoneDataDto.getAmbientHumidity())
                 .lux(zoneDataDto.getLux())
@@ -55,8 +56,14 @@ public class ZoneDataService {
         return zoneDataRepository.save(zoneData);
     }
 
-    public List<ZoneData> findBySensor(String id){
-        return zoneDataRepository.findBySensorId(id);
+
+    private UUID findZoneId(String sensorId) {
+        ZoneSensor sensor = zoneSensorRepository.findById(sensorId)
+                .orElseThrow(() -> new ResourceNotFound("Sensor not found: " + sensorId));
+        if (sensor.getZone() == null) {
+            throw new ResourceNotFound("Sensor " + sensorId + " is not paired to a vessel");
+        }
+        return sensor.getZone().getId();
     }
 
 }

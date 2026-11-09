@@ -22,9 +22,10 @@ class ZoneServiceTest {
     private final ZoneDataRepository data = mock(ZoneDataRepository.class);
     private final ZoneService service = new ZoneService(zones, sensors, data);
     private final UUID zoneId = UUID.randomUUID();
+    private final Zone zone = Zone.builder().id(zoneId).build();
 
     private void zoneExists() {
-        when(zones.findById(zoneId)).thenReturn(Optional.of(Zone.builder().id(zoneId).build()));
+        when(zones.findById(zoneId)).thenReturn(Optional.of(zone));
         when(sensors.save(any(ZoneSensor.class))).thenAnswer(i -> i.getArgument(0));
     }
 
@@ -36,7 +37,7 @@ class ZoneServiceTest {
         ZoneSensor saved = service.pairSensor(zoneId, "AA:BB:CC:00:7F:20");
 
         assertEquals("AA:BB:CC:00:7F:20", saved.getId());
-        assertEquals(zoneId, saved.getZoneId());
+        assertSame(zone, saved.getZone());
         assertNotNull(saved.getPairedAt());
     }
 
@@ -44,23 +45,13 @@ class ZoneServiceTest {
     void pairSensor_movesAnExistingSensorToThisZone() {
         zoneExists();
         ZoneSensor existing = ZoneSensor.builder().id("AA:BB:CC:00:7F:20")
-                .zoneId(UUID.randomUUID()).model("nano").build();
+                .zone(Zone.builder().id(UUID.randomUUID()).build()).model("nano").build();
         when(sensors.findById("AA:BB:CC:00:7F:20")).thenReturn(Optional.of(existing));
 
         ZoneSensor saved = service.pairSensor(zoneId, "AA:BB:CC:00:7F:20");
 
         assertSame(existing, saved);
-        assertEquals(zoneId, saved.getZoneId());
-    }
-
-    @Test
-    void pairSensor_givesEarlierReadingsTheZone() {
-        zoneExists();
-        when(sensors.findById("AA:BB:CC:00:7F:20")).thenReturn(Optional.empty());
-
-        service.pairSensor(zoneId, "AA:BB:CC:00:7F:20");
-
-        verify(data).assignZoneToUnassigned("AA:BB:CC:00:7F:20", zoneId);
+        assertSame(zone, saved.getZone());
     }
 
     @Test
