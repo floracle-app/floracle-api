@@ -89,9 +89,5 @@ public class ZoneController {
         return zoneDataService.getAll(id);
     }
 
-    @GetMapping(value = "/getData/sensor/{sensorId}")
-    public List<ZoneData> getDataBySensor(@PathVariable String sensorId) {
-        return zoneDataService.findBySensor(sensorId);
-    }
 
 }
