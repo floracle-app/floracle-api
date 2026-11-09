@@ -27,19 +27,27 @@ public class VesselService {
 
     public Vessel createVessel(CreateVesselDto vesselDto) {
         System.out.println("got  here: create service");
-        String sensorId = vesselDto.getSensorId();
-        VesselSensor sensor = vesselSensorRepository.findById(sensorId).orElseGet(()-> VesselSensor.builder()
-                .id(sensorId)
-                .model("nano")
-                .build());
         Vessel vessel = Vessel.builder()
                 .zoneId(UUID.fromString(vesselDto.getZoneId()))
+                .plantId(parseUuid(vesselDto.getPlantId()))
                 .vesselLabel(vesselDto.getVesselLabel())
                 .vesselSize(vesselDto.getVesselSize())
-                .sensor(sensor)
                 .build();
-        sensor.setVessel(vessel);
+        String sensorId = vesselDto.getSensorId();
+        if (sensorId != null && !sensorId.isBlank()) {
+            String id = sensorId.trim();
+            VesselSensor sensor = vesselSensorRepository.findById(id).orElseGet(()-> VesselSensor.builder()
+                    .id(id)
+                    .model("nano")
+                    .build());
+            sensor.setVessel(vessel);
+            vessel.setSensor(sensor);
+        }
         return vesselRepository.save(vessel);
+    }
+
+    private static UUID parseUuid(String value) {
+        return value == null || value.isBlank() ? null : UUID.fromString(value.trim());
     }
 
     public List<Vessel> getVesselsByZone(UUID zoneId) {
