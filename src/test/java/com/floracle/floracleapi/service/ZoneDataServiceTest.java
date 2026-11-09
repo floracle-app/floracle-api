@@ -1,12 +1,17 @@
 package com.floracle.floracleapi.service;
 
 import com.floracle.floracleapi.dto.ZoneDataDto;
+import com.floracle.floracleapi.exception.ResourceNotFound;
+import com.floracle.floracleapi.model.Zone;
 import com.floracle.floracleapi.model.ZoneData;
+import com.floracle.floracleapi.model.ZoneDataId;
 import com.floracle.floracleapi.model.ZoneSensor;
 import com.floracle.floracleapi.repository.ZoneDataRepository;
 import com.floracle.floracleapi.repository.ZoneSensorRepository;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,36 +31,56 @@ class ZoneDataServiceTest {
     }
 
     @Test
-    void createZoneData_stampsTheReadingWithThePairedZone() {
+    void createZoneData_stampsTheReadingWithThePairedZoneAndATimestamp() {
         UUID zoneId = UUID.randomUUID();
         when(sensors.findById("AA:BB:CC:00:7F:20")).thenReturn(Optional.of(
-                ZoneSensor.builder().id("AA:BB:CC:00:7F:20").zoneId(zoneId).build()));
+                ZoneSensor.builder().id("AA:BB:CC:00:7F:20")
+                        .zone(Zone.builder().id(zoneId).build()).build()));
         when(data.save(any(ZoneData.class))).thenAnswer(i -> i.getArgument(0));
+        LocalDateTime before = LocalDateTime.now();
 
         ZoneData saved = service.createZoneData(reading("AA:BB:CC:00:7F:20"));
 
         assertEquals(zoneId, saved.getZoneId());
-        assertEquals("AA:BB:CC:00:7F:20", saved.getSensorId());
         assertEquals(24.5, saved.getAmbientTemperature());
+        assertEquals(51, saved.getAmbientHumidity());
+        assertEquals(8300, saved.getLux());
+        assertNotNull(saved.getValTimestamp());
+        assertFalse(saved.getValTimestamp().isBefore(before));
     }
 
     @Test
-    void createZoneData_stillStoresReadingsFromAnUnpairedSensor() {
+    void createZoneData_rejectsAnUnknownSensor() {
         when(sensors.findById("AA:BB:CC:00:7F:20")).thenReturn(Optional.empty());
-        when(data.save(any(ZoneData.class))).thenAnswer(i -> i.getArgument(0));
 
-        ZoneData saved = service.createZoneData(reading("AA:BB:CC:00:7F:20"));
-
-        assertNull(saved.getZoneId());
-        assertEquals("AA:BB:CC:00:7F:20", saved.getSensorId());
+        assertThrows(ResourceNotFound.class, () -> service.createZoneData(reading("AA:BB:CC:00:7F:20")));
+        verify(data, never()).save(any());
     }
 
     @Test
-    void createZoneData_handlesASensorThatExistsButHasNoZone() {
+    void createZoneData_rejectsASensorThatIsNotPairedToAZone() {
         when(sensors.findById("AA:BB:CC:00:7F:20")).thenReturn(Optional.of(
                 ZoneSensor.builder().id("AA:BB:CC:00:7F:20").build()));
-        when(data.save(any(ZoneData.class))).thenAnswer(i -> i.getArgument(0));
 
-        assertNull(service.createZoneData(reading("AA:BB:CC:00:7F:20")).getZoneId());
+        assertThrows(ResourceNotFound.class, () -> service.createZoneData(reading("AA:BB:CC:00:7F:20")));
+        verify(data, never()).save(any());
+    }
+
+    @Test
+    void getZoneData_looksUpByTheCompositeKey() {
+        ZoneDataId id = new ZoneDataId(UUID.randomUUID(), LocalDateTime.now());
+        ZoneData row = ZoneData.builder().zoneId(id.getZoneId()).valTimestamp(id.getValTimestamp()).build();
+        when(data.findById(id)).thenReturn(Optional.of(row));
+
+        assertSame(row, service.getZoneData(id).orElseThrow());
+    }
+
+    @Test
+    void getAll_returnsTheReadingsForTheZone() {
+        UUID zoneId = UUID.randomUUID();
+        List<ZoneData> readings = List.of(ZoneData.builder().zoneId(zoneId).build());
+        when(data.findByZoneId(zoneId)).thenReturn(readings);
+
+        assertSame(readings, service.getAll(zoneId));
     }
 }
