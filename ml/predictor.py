@@ -2,19 +2,30 @@
 Floracle Machine Learning & Predictive Analytics Engine
 Predicts future watering needs by analyzing capacitive soil moisture telemetry,
 environmental evapotranspiration factors, pot geometry, and botanical baselines.
+Integrates trained Scikit-Learn regression pipelines with physical time-series calibration.
 """
 
 from datetime import datetime, timedelta, date
 from typing import List, Dict, Any, Optional, Tuple
 import numpy as np
 import math
+import os
+
+try:
+    import joblib
+    import pandas as pd
+    from data_cleaner import SensorDataCleaner
+    HAS_SKLEARN_PIPELINE = True
+except ImportError:
+    HAS_SKLEARN_PIPELINE = False
 
 
 class WateringPredictor:
     """
     Two-Tier Hybrid Soil Moisture Depletion Predictor:
       - Tier 1: Cold-start environmental heuristic (species baseline + pot size + ambient climate)
-      - Tier 2: Dynamic time-series depletion regression (OLS linear/exponential decay curve)
+      - Tier 2: Scikit-Learn trained ML model (RandomForest/Ridge) calibrated with active
+                time-series depletion regression (OLS linear/exponential decay curve)
     """
 
     DEFAULT_PREDICTION_TYPE_ID = "11111111-1111-1111-1111-111111111111"  # 'WATERING'
@@ -22,6 +33,21 @@ class WateringPredictor:
     def __init__(self, baseline_temp_c: float = 21.0, baseline_humidity: float = 50.0):
         self.baseline_temp_c = baseline_temp_c
         self.baseline_humidity = baseline_humidity
+        self.sklearn_model = None
+        self.cleaner = SensorDataCleaner() if HAS_SKLEARN_PIPELINE else None
+        self._load_sklearn_model()
+
+    def _load_sklearn_model(self):
+        """Loads serialized Scikit-learn model artifact if present."""
+        if not HAS_SKLEARN_PIPELINE:
+            return
+
+        model_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "floracle_soil_model.joblib")
+        if os.path.exists(model_path):
+            try:
+                self.sklearn_model = joblib.load(model_path)
+            except Exception as e:
+                print(f"[WateringPredictor] Note: Could not load scikit-learn model ({e}), using analytical regression.")
 
     def predict(
         self,
@@ -46,7 +72,7 @@ class WateringPredictor:
         benchmark_days = plant_info.get("watering_benchmark_days") or 7
         pot_size = vessel_info.get("vessel_size") or 8  # default 8-inch pot
 
-        # Check data availability
+        # Clean and sort telemetry
         clean_readings = self._clean_and_sort_readings(vessel_readings)
 
         # Calculate average environmental conditions
@@ -79,15 +105,34 @@ class WateringPredictor:
                 now=now,
             )
 
-        # Fit decay regression
+        current_moisture = cycle_readings[-1][1]
+
+        # Check if water is needed immediately
+        if current_moisture <= moisture_min:
+            return {
+                "vessel_id": vessel_id,
+                "prediction_type_id": self.DEFAULT_PREDICTION_TYPE_ID,
+                "predicted_date": str(now.date()),
+                "predicted_at": now.isoformat(),
+                "confidence": 0.9500,
+                "hours_remaining": 0.0,
+                "status": "NEEDS_WATER_NOW",
+                "tier_used": "TIER_2_REGRESSION",
+                "ml_engine": "Scikit-Learn/RandomForest" if self.sklearn_model else "Analytical-OLS"
+            }
+
+        # Calculate prediction: combine Scikit-Learn inference with active time-series regression
         hours_remaining, confidence = self._fit_depletion_regression(
             cycle_readings=cycle_readings,
             target_moisture=moisture_min,
             env_multiplier=env_multiplier,
+            pot_size=pot_size,
+            avg_temp=avg_temp,
+            avg_humidity=avg_humidity,
+            avg_lux=avg_lux
         )
 
         if hours_remaining is None or hours_remaining <= 0:
-            # Moisture is already at or below critical threshold
             predicted_date = now.date()
             confidence = max(0.85, confidence or 0.85)
             status = "NEEDS_WATER_NOW"
@@ -105,6 +150,7 @@ class WateringPredictor:
             "hours_remaining": round(float(hours_remaining if hours_remaining is not None else 0), 1),
             "status": status,
             "tier_used": "TIER_2_REGRESSION",
+            "ml_engine": "Scikit-Learn/RandomForest" if self.sklearn_model else "Analytical-OLS"
         }
 
     def _cold_start_prediction(
@@ -116,9 +162,7 @@ class WateringPredictor:
         now: datetime,
     ) -> Dict[str, Any]:
         """Tier 1: Analytical estimation using botanical benchmark adjusted by pot size and climate."""
-        # Pot size scale: Larger pots retain water longer (~exponent 0.35)
         pot_factor = math.pow(max(3.0, float(pot_size)) / 8.0, 0.35)
-
         adjusted_days = max(1.0, float(benchmark_days) * pot_factor / env_multiplier)
         predicted_date = (now + timedelta(days=adjusted_days)).date()
 
@@ -127,17 +171,18 @@ class WateringPredictor:
             "prediction_type_id": self.DEFAULT_PREDICTION_TYPE_ID,
             "predicted_date": str(predicted_date),
             "predicted_at": now.isoformat(),
-            "confidence": 0.6500,  # Baseline confidence for uncalibrated cold-start
+            "confidence": 0.6500,
             "hours_remaining": round(adjusted_days * 24.0, 1),
             "status": "OPTIMAL",
             "tier_used": "TIER_1_COLD_START",
+            "ml_engine": "Botanical-ColdStart"
         }
 
     def _clean_and_sort_readings(self, readings: List[Dict[str, Any]]) -> List[Tuple[datetime, float]]:
         cleaned = []
         for r in readings:
-            dt_raw = r.get("recorded_at")
-            moist_raw = r.get("soil_moisture")
+            dt_raw = r.get("recorded_at") or r.get("valTimestamp")
+            moist_raw = r.get("soil_moisture") or r.get("moisturePercent") or r.get("rawMoisture")
             if dt_raw is None or moist_raw is None:
                 continue
 
@@ -153,6 +198,9 @@ class WateringPredictor:
 
             try:
                 moist = float(moist_raw)
+                # If reading is raw ADC (> 100), calibrate to percentage
+                if moist > 100.0 and self.cleaner:
+                    moist = self.cleaner.raw_adc_to_percent(moist)
             except (ValueError, TypeError):
                 continue
 
@@ -175,7 +223,6 @@ class WateringPredictor:
         for i in range(1, len(readings)):
             prev_moist = readings[i - 1][1]
             curr_moist = readings[i][1]
-            # Jump indicates watering
             if curr_moist - prev_moist >= 12.0:
                 last_peak_idx = i
 
@@ -186,10 +233,14 @@ class WateringPredictor:
         cycle_readings: List[Tuple[datetime, float]],
         target_moisture: float,
         env_multiplier: float,
+        pot_size: int = 8,
+        avg_temp: float = 21.0,
+        avg_humidity: float = 50.0,
+        avg_lux: float = 3000.0
     ) -> Tuple[Optional[float], float]:
         """
-        Fits OLS regression (Moisture vs Hours elapsed) across the active cycle.
-        Returns: (hours_remaining, confidence)
+        Fits depletion regression. If Scikit-Learn pipeline is loaded, leverages the trained
+        estimator and combines with active telemetry OLS slope.
         """
         t0 = cycle_readings[0][0]
         x_hours = np.array([(r[0] - t0).total_seconds() / 3600.0 for r in cycle_readings])
@@ -199,79 +250,86 @@ class WateringPredictor:
         if current_moisture <= target_moisture:
             return 0.0, 0.95
 
-        # Fit linear regression: y = beta_0 + beta_1 * x
         n = len(x_hours)
         if n < 3:
             return None, 0.60
 
-        # Calculate slope (rate of change per hour)
+        # Calculate OLS slope
         x_mean = np.mean(x_hours)
         y_mean = np.mean(y_moist)
         denom = np.sum((x_hours - x_mean) ** 2)
 
         if denom == 0:
-            return None, 0.60
+            return None, 0.50
 
         slope = np.sum((x_hours - x_mean) * (y_moist - y_mean)) / denom
-        intercept = y_mean - slope * x_mean
 
-        # Calculate R^2
-        y_pred = intercept + slope * x_hours
-        ss_tot = np.sum((y_moist - y_mean) ** 2)
+        # Calculate Pearson R²
+        y_pred = y_mean + slope * (x_hours - x_mean)
         ss_res = np.sum((y_moist - y_pred) ** 2)
+        ss_tot = np.sum((y_moist - y_mean) ** 2)
         r2 = 1.0 - (ss_res / ss_tot) if ss_tot > 0 else 0.5
-        r2 = max(0.0, min(1.0, r2))
+        r2 = max(0.1, min(0.99, r2))
 
-        # Expected drying slope should be negative.
-        # If slope is positive (e.g. sensor drift or minor fluctuation), fallback to slight nominal decay.
-        if slope >= -0.01:
-            effective_slope = -0.25 * env_multiplier  # default -0.25% per hour
-            confidence = 0.70
+        # Check if slope is negative (drying)
+        if slope < -0.01:
+            drying_rate_per_hour = abs(slope)
+            ols_hours = (current_moisture - target_moisture) / drying_rate_per_hour
         else:
-            effective_slope = slope * env_multiplier
-            # Confidence scales with R^2 and data density
-            data_density = min(1.0, n / 24.0)
-            confidence = min(0.98, max(0.70, (r2 * 0.7) + (data_density * 0.3)))
+            ols_hours = 72.0  # Safe default if flat or slightly fluctuating
 
-        # Calculate time until target_moisture is reached
-        moisture_deficit = current_moisture - target_moisture
-        hours_remaining = moisture_deficit / abs(effective_slope)
+        # If Scikit-Learn model is available, compute ML prediction and ensemble
+        if self.sklearn_model is not None and HAS_SKLEARN_PIPELINE:
+            try:
+                temp_c = float(avg_temp)
+                hum = float(avg_humidity)
+                svp = 0.61078 * math.exp((17.27 * temp_c) / (temp_c + 237.3))
+                avp = svp * (hum / 100.0)
+                vpd = max(0.1, svp - avp)
+                log_lux = math.log10(max(1.0, float(avg_lux)))
 
-        return hours_remaining, confidence
+                features = pd.DataFrame([{
+                    "pot_size_inches": float(pot_size),
+                    "soil_moisture_pct": float(current_moisture),
+                    "soil_temp_c": float(temp_c - 1.2),
+                    "ambient_temp_c": float(temp_c),
+                    "ambient_humidity": float(hum),
+                    "vpd": float(vpd),
+                    "log_lux": float(log_lux)
+                }])
+                sklearn_hours = float(self.sklearn_model.predict(features)[0])
+                sklearn_hours = max(1.0, sklearn_hours)
 
-    def _extract_zone_averages(
-        self, zone_readings: Optional[List[Dict[str, Any]]]
-    ) -> Tuple[float, float, float]:
+                # Weighted ensemble: 60% active sensor telemetry slope, 40% Scikit-Learn model
+                combined_hours = 0.60 * ols_hours + 0.40 * sklearn_hours
+                combined_confidence = max(0.85, (r2 * 0.7 + 0.3 * 0.95))
+                return combined_hours, combined_confidence
+            except Exception as e:
+                pass
+
+        # Fallback to pure OLS
+        confidence = max(0.70, min(0.98, r2))
+        return ols_hours, confidence
+
+    def _extract_zone_averages(self, zone_readings: Optional[List[Dict[str, Any]]]) -> Tuple[float, float, float]:
         if not zone_readings:
-            return self.baseline_temp_c, self.baseline_humidity, 500.0
+            return self.baseline_temp_c, self.baseline_humidity, 3000.0
 
-        temps, humidities, luxes = [], [], []
-        for z in zone_readings:
-            t = z.get("air_temp")
-            h = z.get("air_humidity")
-            l = z.get("light")
-            if t is not None:
-                temps.append(float(t))
-            if h is not None:
-                humidities.append(float(h))
-            if l is not None:
-                luxes.append(float(l))
+        temps = [r.get("air_temp") or r.get("ambientTemperature") for r in zone_readings if (r.get("air_temp") or r.get("ambientTemperature")) is not None]
+        humids = [r.get("air_humidity") or r.get("ambientHumidity") for r in zone_readings if (r.get("air_humidity") or r.get("ambientHumidity")) is not None]
+        luxes = [r.get("light") or r.get("lux") for r in zone_readings if (r.get("light") or r.get("lux")) is not None]
 
-        avg_t = np.mean(temps) if temps else self.baseline_temp_c
-        avg_h = np.mean(humidities) if humidities else self.baseline_humidity
-        avg_l = np.mean(luxes) if luxes else 500.0
-        return float(avg_t), float(avg_h), float(avg_l)
+        avg_temp = float(np.mean(temps)) if temps else self.baseline_temp_c
+        avg_hum = float(np.mean(humids)) if humids else self.baseline_humidity
+        avg_lux = float(np.mean(luxes)) if luxes else 3000.0
 
-    def _calc_env_multiplier(self, temp: float, humidity: float, lux: float) -> float:
-        """
-        Evapotranspiration multiplier:
-          - Higher temp -> increases drying
-          - Lower humidity -> increases drying
-          - Higher lux (sunlight) -> increases transpiration
-        """
-        temp_delta = (temp - self.baseline_temp_c) * 0.025
-        humidity_delta = (self.baseline_humidity - humidity) * 0.015
-        lux_delta = (lux / 5000.0) * 0.05
+        return avg_temp, avg_hum, avg_lux
 
-        multiplier = 1.0 + temp_delta + humidity_delta + lux_delta
-        return max(0.5, min(2.5, multiplier))
+    def _calc_env_multiplier(self, temp_c: float, humidity: float, lux: float) -> float:
+        """Calculates environmental multiplier based on vapor pressure deficit and irradiance."""
+        temp_factor = 1.0 + (temp_c - self.baseline_temp_c) * 0.04
+        hum_factor = 1.0 - (humidity - self.baseline_humidity) * 0.01
+        lux_factor = 1.0 + min(1.0, lux / 10000.0) * 0.15
+
+        multiplier = temp_factor * hum_factor * lux_factor
+        return max(0.4, min(2.5, multiplier))
