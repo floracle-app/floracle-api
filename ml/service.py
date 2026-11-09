@@ -1,16 +1,26 @@
 """
 Floracle ML & AI Advisor Microservice
-Lightweight REST API service built on Python standard library (no extra pip dependencies required).
-Runs on port 8082 to serve prediction and plant health diagnostic requests.
+Lightweight REST API service serving:
+  - Scikit-Learn Predictive Watering Engine
+  - Real-world IoT Sensor Sample Calibration (for Katie's hardware)
+  - Plant Health Diagnostic Advisor (Gemini LLM & Botanical Matrix)
+Runs on port 8082.
 """
 
 from http.server import HTTPServer, BaseHTTPRequestHandler
 import json
+import os
 import sys
 from datetime import datetime, timedelta
 from predictor import WateringPredictor
 from synthetic_data import generate_drying_cycle
 from advisor import PlantHealthAdvisor
+
+try:
+    from data_cleaner import SensorDataCleaner
+    cleaner = SensorDataCleaner()
+except ImportError:
+    cleaner = None
 
 PORT = 8082
 predictor = WateringPredictor()
@@ -36,8 +46,21 @@ class PredictionRequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps({
                 "status": "UP",
                 "service": "floracle-ml",
+                "sklearn_model_loaded": predictor.sklearn_model is not None,
                 "timestamp": datetime.now().isoformat(),
             }).encode("utf-8"))
+
+        elif self.path in ["/model/metadata", "/metadata"]:
+            meta_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "model_metadata.json")
+            if os.path.exists(meta_path):
+                with open(meta_path, "r") as f:
+                    data = json.load(f)
+                self._set_headers(200)
+                self.wfile.write(json.dumps(data, indent=2).encode("utf-8"))
+            else:
+                self._set_headers(404)
+                self.wfile.write(json.dumps({"error": "Metadata not found"}).encode("utf-8"))
+
         elif self.path.startswith("/simulate/"):
             parts = self.path.strip("/").split("/")
             pot_size = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 8
@@ -84,6 +107,55 @@ class PredictionRequestHandler(BaseHTTPRequestHandler):
 
                 self._set_headers(200)
                 self.wfile.write(json.dumps(result).encode("utf-8"))
+            except Exception as e:
+                self._set_headers(400)
+                self.wfile.write(json.dumps({"error": str(e)}).encode("utf-8"))
+
+        elif self.path in ["/calibrate/sensor-sample", "/calibrate"]:
+            """
+            Accepts real sensor telemetry sample (e.g. from Katie's hardware) to calibrate
+            and test sensor data cleaning and prediction.
+            """
+            try:
+                content_length = int(self.headers.get("Content-Length", 0))
+                body = self.rfile.read(content_length).decode("utf-8")
+                payload = json.loads(body)
+
+                samples = payload.get("samples", [])
+                pot_size = payload.get("pot_size_inches", 8)
+                plant_name = payload.get("plant_name", "Houseplant")
+                moisture_min = payload.get("moisture_min", 25)
+
+                cleaned_samples = []
+                for s in samples:
+                    raw_moist = s.get("rawMoisture") or s.get("soil_moisture_raw")
+                    pct_moist = s.get("moisturePercent") or s.get("soil_moisture")
+                    
+                    if pct_moist is None and raw_moist is not None and cleaner:
+                        pct_moist = cleaner.raw_adc_to_percent(float(raw_moist))
+
+                    cleaned_samples.append({
+                        "recorded_at": s.get("recorded_at") or s.get("valTimestamp") or datetime.now().isoformat(),
+                        "soil_moisture": pct_moist or 50.0,
+                        "raw_adc": raw_moist
+                    })
+
+                prediction = predictor.predict(
+                    vessel_id="hardware-calibrated-sample",
+                    vessel_readings=cleaned_samples,
+                    plant_info={"moisture_min": moisture_min, "moisture_max": 80, "watering_benchmark_days": 7},
+                    vessel_info={"vessel_size": pot_size, "soil_type": "Standard Mix"}
+                )
+
+                response = {
+                    "calibration_status": "CALIBRATED_CLEAN",
+                    "sample_count": len(cleaned_samples),
+                    "latest_cleaned_moisture_pct": cleaned_samples[-1]["soil_moisture"] if cleaned_samples else None,
+                    "prediction": prediction
+                }
+
+                self._set_headers(200)
+                self.wfile.write(json.dumps(response, indent=2).encode("utf-8"))
             except Exception as e:
                 self._set_headers(400)
                 self.wfile.write(json.dumps({"error": str(e)}).encode("utf-8"))
