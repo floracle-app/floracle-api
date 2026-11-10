@@ -65,7 +65,7 @@ public class UserController {
     }
     @PostMapping("/login")
     public UserResponseDto login(@RequestBody LoginRequest loginRequest) {
-        String email = loginRequest.getEmail();
+        String email = loginRequest.getEmail().trim().toLowerCase();
         String password = loginRequest.getPassword();
         logger.info("Processing request for user: {}", email );
         Optional<User> userOpt = userService.getUserByEmail(email);
