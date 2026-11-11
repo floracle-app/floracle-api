@@ -116,8 +116,8 @@ public class VesselDataService {
     /**
      * Evaluates the latest telemetry against the plant's botanical limits.
      * Returns structured status badges: TOO_LOW, IDEAL, TOO_HIGH.
+     * Intentionally non-read-only so missing/stale predictions can be generated and persisted.
      */
-    @Transactional(readOnly = true)
     public VesselCareStatusDto getVesselCareStatus(UUID vesselId) {
         Vessel vessel = vesselRepository.findById(vesselId)
                 .orElseThrow(() -> new ResourceNotFound("Vessel not found: " + vesselId));
