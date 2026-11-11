@@ -1,8 +1,10 @@
 package com.floracle.floracleapi.controller;
 
 import com.floracle.floracleapi.dto.CreateVesselDto;
+import com.floracle.floracleapi.dto.VesselCareStatusDto;
 import com.floracle.floracleapi.dto.VesselDataDto;
 import com.floracle.floracleapi.dto.VesselDto;
+import com.floracle.floracleapi.dto.VesselHistoryReadingDto;
 import com.floracle.floracleapi.model.Vessel;
 import com.floracle.floracleapi.model.VesselData;
 import com.floracle.floracleapi.service.VesselDataService;
@@ -60,5 +62,17 @@ public class VesselController {
     @GetMapping(value = "/getData/sensor/{sensorId}")
     public List<VesselData> getDataBySensor(@PathVariable String sensorId) {
         return vesselDataService.findBySensor(sensorId);
+    }
+
+    @GetMapping("/{id}/history")
+    public ResponseEntity<List<VesselHistoryReadingDto>> getVesselHistory(
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "7") int days) {
+        return ResponseEntity.ok(vesselDataService.getHistoricalReadings(id, days));
+    }
+
+    @GetMapping("/{id}/status")
+    public ResponseEntity<VesselCareStatusDto> getVesselCareStatus(@PathVariable UUID id) {
+        return ResponseEntity.ok(vesselDataService.getVesselCareStatus(id));
     }
 }

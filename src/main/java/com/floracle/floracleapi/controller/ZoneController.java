@@ -89,5 +89,10 @@ public class ZoneController {
         return zoneDataService.getAll(id);
     }
 
+    @GetMapping(value = "/getData/sensor/{sensorId}")
+    public List<ZoneData> getLatestBySensor(@PathVariable String sensorId) {
+        return zoneDataService.findLatestBySensor(sensorId);
+    }
+
 
 }

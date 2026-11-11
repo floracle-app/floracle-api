@@ -21,6 +21,7 @@ public class UserResponseDto {
     private ClimateDto climate;
     private List<ZoneDto> zones;
     private String tempUnit;
+    private String zipcode;
 
 
     private String lightUnit;

@@ -31,6 +31,13 @@ public class ZoneDataService {
         return zoneDataRepository.findByZoneId(id);
     }
 
+    /** Newest reading for the zone the sensor is paired to, as a list of zero or one rows. */
+    public List<ZoneData> findLatestBySensor(String sensorId) {
+        return zoneDataRepository.findFirstByZoneIdOrderByValTimestampDesc(findZoneId(sensorId))
+                .map(List::of)
+                .orElseGet(List::of);
+    }
+
     public Optional<ZoneData> getZoneData(ZoneDataId id){
         return zoneDataRepository.findById(id);
     }

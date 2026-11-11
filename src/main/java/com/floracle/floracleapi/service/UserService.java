@@ -41,7 +41,8 @@ public class UserService {
         return userRepository.findByEmail(email);
     }
     public User createUser(CreateUserDto userDto) {
-        Optional<User> existingUser = userRepository.findByEmail(userDto.getEmail());
+        String email = userDto.getEmail().trim().toLowerCase();
+        Optional<User> existingUser = userRepository.findByEmail(email);
         if (existingUser.isPresent()) {
             throw new IllegalArgumentException("Email already registered.");
         }
@@ -53,7 +54,7 @@ public class UserService {
         User user = User.builder()
                 .firstName(userDto.getFirstName())
                 .lastName(userDto.getLastName())
-                .email(userDto.getEmail())
+                .email(email)
                 .zipcode(userDto.getZipcode())
                 .password(hashedPassword)
                 .climate(climate)

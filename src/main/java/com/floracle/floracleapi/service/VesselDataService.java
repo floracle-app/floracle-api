@@ -1,28 +1,44 @@
 package com.floracle.floracleapi.service;
 
+import com.floracle.floracleapi.dto.VesselCareStatusDto;
+import com.floracle.floracleapi.dto.VesselCareStatusDto.MetricStatus;
+import com.floracle.floracleapi.dto.VesselCareStatusDto.PredictionSummaryDto;
 import com.floracle.floracleapi.dto.VesselDataDto;
+import com.floracle.floracleapi.dto.VesselHistoryReadingDto;
 import com.floracle.floracleapi.exception.ResourceNotFound;
-import com.floracle.floracleapi.model.VesselData;
-import com.floracle.floracleapi.model.VesselSensor;
-import com.floracle.floracleapi.repository.VesselDataRepository;
-import com.floracle.floracleapi.repository.VesselSensorRepository;
+import com.floracle.floracleapi.model.*;
+import com.floracle.floracleapi.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.UUID;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
 
 @Service
 public class VesselDataService {
     private final VesselDataRepository vesselDataRepository;
     private final VesselSensorRepository vesselSensorRepository;
+    private final VesselRepository vesselRepository;
+    private final PlantRepository plantRepository;
+    private final ZoneDataRepository zoneDataRepository;
+    private final WateringPredictionRepository predictionRepository;
 
     @Autowired
     public VesselDataService(VesselDataRepository vesselDataRepository,
-                             VesselSensorRepository vesselSensorRepository) {
+                             VesselSensorRepository vesselSensorRepository,
+                             VesselRepository vesselRepository,
+                             PlantRepository plantRepository,
+                             ZoneDataRepository zoneDataRepository,
+                             WateringPredictionRepository predictionRepository) {
         this.vesselDataRepository = vesselDataRepository;
         this.vesselSensorRepository = vesselSensorRepository;
+        this.vesselRepository = vesselRepository;
+        this.plantRepository = plantRepository;
+        this.zoneDataRepository = zoneDataRepository;
+        this.predictionRepository = predictionRepository;
     }
 
     public List<VesselData> getAll(UUID vesselId) {
@@ -60,5 +76,165 @@ public class VesselDataService {
             throw new ResourceNotFound("Sensor " + sensorId + " is not paired to a vessel");
         }
         return sensor.getVessel().getId();
+    }
+
+    /**
+     * Retrieves historical sensor readings for dashboard line charts.
+     * Combines vessel telemetry with ambient zone variables.
+     */
+    @Transactional(readOnly = true)
+    public List<VesselHistoryReadingDto> getHistoricalReadings(UUID vesselId, int days) {
+        vesselRepository.findById(vesselId)
+                .orElseThrow(() -> new ResourceNotFound("Vessel not found: " + vesselId));
+
+        LocalDateTime cutoff = LocalDateTime.now().minusDays(Math.max(1, days));
+        List<VesselData> readings = vesselDataRepository
+                .findByVesselIdAndValTimestampAfterOrderByValTimestampAsc(vesselId, cutoff);
+
+        // If no readings in the requested window, fallback to all available readings
+        if (readings.isEmpty()) {
+            readings = vesselDataRepository.findByVesselId(vesselId);
+            readings.sort(Comparator.comparing(VesselData::getValTimestamp));
+        }
+
+        List<VesselHistoryReadingDto> dtoList = new ArrayList<>();
+        for (VesselData vd : readings) {
+            dtoList.add(VesselHistoryReadingDto.builder()
+                    .timestamp(vd.getValTimestamp())
+                    .moisturePercent(vd.getMoisturePercent())
+                    .rawMoisture(vd.getRawMoisture())
+                    .soilTemperature(vd.getSoilTemperature())
+                    .build());
+        }
+        return dtoList;
+    }
+
+    /**
+     * Evaluates the latest telemetry against the plant's botanical limits.
+     * Returns structured status badges: TOO_LOW, IDEAL, TOO_HIGH.
+     */
+    @Transactional(readOnly = true)
+    public VesselCareStatusDto getVesselCareStatus(UUID vesselId) {
+        Vessel vessel = vesselRepository.findById(vesselId)
+                .orElseThrow(() -> new ResourceNotFound("Vessel not found: " + vesselId));
+
+        Plant plant = null;
+        if (vessel.getPlantId() != null) {
+            plant = plantRepository.findById(vessel.getPlantId()).orElse(null);
+        }
+
+        Optional<VesselData> latestVesselData = vesselDataRepository
+                .findFirstByVesselIdOrderByValTimestampDesc(vesselId);
+
+        Optional<ZoneData> latestZoneData = Optional.empty();
+        if (vessel.getZoneId() != null) {
+            latestZoneData = zoneDataRepository.findFirstByZoneIdOrderByValTimestampDesc(vessel.getZoneId());
+        }
+
+        Optional<WateringPrediction> latestPrediction = predictionRepository
+                .findFirstByVesselIdOrderByPredictedAtDesc(vesselId);
+
+        // Evaluate moisture
+        Integer moistCur = latestVesselData.map(VesselData::getMoisturePercent).orElse(null);
+        Integer moistMin = (plant != null && plant.getMoistureMin() != null) ? plant.getMoistureMin() : Integer.valueOf(25);
+        Integer moistMax = (plant != null && plant.getMoistureMax() != null) ? plant.getMoistureMax() : Integer.valueOf(70);
+        MetricStatus moistureStatus = evaluateMetric(moistCur, moistMin, moistMax, "%", "Moisture");
+
+        // Evaluate temperature (soil or zone)
+        Double tempCur = latestVesselData.map(VesselData::getSoilTemperature)
+                .orElse(latestZoneData.map(ZoneData::getAmbientTemperature).orElse(null));
+        Integer tempMin = (plant != null && plant.getTempMin() != null) ? plant.getTempMin() : Integer.valueOf(15);
+        Integer tempMax = (plant != null && plant.getTempMax() != null) ? plant.getTempMax() : Integer.valueOf(30);
+        MetricStatus tempStatus = evaluateMetric(tempCur, tempMin, tempMax, "°C", "Temperature");
+
+        // Evaluate light (zone)
+        Double luxCur = latestZoneData.map(ZoneData::getLux).orElse(null);
+        Integer lightMin = (plant != null && plant.getLightMin() != null) ? plant.getLightMin() : Integer.valueOf(1000);
+        Integer lightMax = (plant != null && plant.getLightMax() != null) ? plant.getLightMax() : Integer.valueOf(20000);
+        MetricStatus lightStatus = evaluateMetric(luxCur, lightMin, lightMax, "lux", "Light");
+
+        // Evaluate humidity (zone)
+        Double humCur = latestZoneData.map(ZoneData::getAmbientHumidity).orElse(null);
+        Integer humMin = (plant != null && plant.getHumidityMin() != null) ? plant.getHumidityMin() : Integer.valueOf(40);
+        Integer humMax = (plant != null && plant.getHumidityMax() != null) ? plant.getHumidityMax() : Integer.valueOf(80);
+        MetricStatus humStatus = evaluateMetric(humCur, humMin, humMax, "%", "Humidity");
+
+        // Overall status
+        String overall = "OPTIMAL";
+        if ("TOO_LOW".equals(moistureStatus.getStatus()) || "TOO_HIGH".equals(moistureStatus.getStatus()) ||
+            "TOO_LOW".equals(tempStatus.getStatus()) || "TOO_HIGH".equals(tempStatus.getStatus())) {
+            overall = "ATTENTION_NEEDED";
+        }
+
+        // Watering prediction summary
+        PredictionSummaryDto predSummary = null;
+        if (latestPrediction.isPresent()) {
+            WateringPrediction p = latestPrediction.get();
+            Long daysRemaining = null;
+            if (p.getPredictedDate() != null) {
+                daysRemaining = ChronoUnit.DAYS.between(LocalDate.now(), p.getPredictedDate());
+            }
+            predSummary = PredictionSummaryDto.builder()
+                    .predictedDate(p.getPredictedDate() != null ? p.getPredictedDate().toString() : null)
+                    .daysRemaining(daysRemaining)
+                    .confidence(p.getConfidence() != null ? p.getConfidence().doubleValue() : null)
+                    .status(daysRemaining != null && daysRemaining <= 0 ? "NEEDS_WATER_NOW" : "OPTIMAL")
+                    .build();
+        }
+
+        return VesselCareStatusDto.builder()
+                .vesselId(vessel.getId())
+                .vesselLabel(vessel.getVesselLabel())
+                .plantId(plant != null ? plant.getId() : null)
+                .plantName(plant != null ? plant.getCommonName() : "Unknown Plant")
+                .species(plant != null ? plant.getSpecies() : null)
+                .lastReadingAt(latestVesselData.map(VesselData::getValTimestamp).orElse(null))
+                .moisture(moistureStatus)
+                .temperature(tempStatus)
+                .light(lightStatus)
+                .humidity(humStatus)
+                .overallStatus(overall)
+                .wateringPrediction(predSummary)
+                .build();
+    }
+
+    private MetricStatus evaluateMetric(Number current, Number min, Number max, String unit, String metricName) {
+        if (current == null) {
+            return MetricStatus.builder()
+                    .current(null)
+                    .min(min)
+                    .max(max)
+                    .status("UNKNOWN")
+                    .label("No data")
+                    .unit(unit)
+                    .build();
+        }
+
+        double val = current.doubleValue();
+        double minVal = min != null ? min.doubleValue() : Double.MIN_VALUE;
+        double maxVal = max != null ? max.doubleValue() : Double.MAX_VALUE;
+
+        String status;
+        String label;
+
+        if (val < minVal) {
+            status = "TOO_LOW";
+            label = "Moisture".equals(metricName) ? "Thirsty" : "Too low";
+        } else if (val > maxVal) {
+            status = "TOO_HIGH";
+            label = "Moisture".equals(metricName) ? "Overwatered" : "Too high";
+        } else {
+            status = "IDEAL";
+            label = "Moisture".equals(metricName) ? "Well watered" : "Optimal";
+        }
+
+        return MetricStatus.builder()
+                .current(current)
+                .min(min)
+                .max(max)
+                .status(status)
+                .label(label)
+                .unit(unit)
+                .build();
     }
 }

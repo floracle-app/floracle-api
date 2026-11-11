@@ -47,6 +47,8 @@ public class UserController {
                 .firstName(user.getFirstName())
                 .lastName(user.getLastName())
                 .email(user.getEmail())
+                .zipcode(user.getZipcode())
+                .tempUnit(user.getTempUnit())
                 .climate(climateService.getClimateDto(user.getClimate()))
                 .build();
 
@@ -60,12 +62,14 @@ public class UserController {
                 .firstName(user.getFirstName())
                 .lastName(user.getLastName())
                 .email(user.getEmail())
+                .zipcode(user.getZipcode())
+                .tempUnit(user.getTempUnit())
                 .climate(climateService.getClimateDto(user.getClimate()))
                 .build();
     }
     @PostMapping("/login")
     public UserResponseDto login(@RequestBody LoginRequest loginRequest) {
-        String email = loginRequest.getEmail();
+        String email = loginRequest.getEmail().trim().toLowerCase();
         String password = loginRequest.getPassword();
         logger.info("Processing request for user: {}", email );
         Optional<User> userOpt = userService.getUserByEmail(email);
@@ -85,6 +89,8 @@ public class UserController {
                 .firstName(user.getFirstName())
                 .lastName(user.getLastName())
                 .email(user.getEmail())
+                .zipcode(user.getZipcode())
+                .tempUnit(user.getTempUnit())
                 .climate(climateService.getClimateDto(user.getClimate()))
                 .build();
     }
