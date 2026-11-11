@@ -47,6 +47,8 @@ public class UserController {
                 .firstName(user.getFirstName())
                 .lastName(user.getLastName())
                 .email(user.getEmail())
+                .zipcode(user.getZipcode())
+                .tempUnit(user.getTempUnit())
                 .climate(climateService.getClimateDto(user.getClimate()))
                 .build();
 
@@ -60,6 +62,8 @@ public class UserController {
                 .firstName(user.getFirstName())
                 .lastName(user.getLastName())
                 .email(user.getEmail())
+                .zipcode(user.getZipcode())
+                .tempUnit(user.getTempUnit())
                 .climate(climateService.getClimateDto(user.getClimate()))
                 .build();
     }
@@ -85,6 +89,8 @@ public class UserController {
                 .firstName(user.getFirstName())
                 .lastName(user.getLastName())
                 .email(user.getEmail())
+                .zipcode(user.getZipcode())
+                .tempUnit(user.getTempUnit())
                 .climate(climateService.getClimateDto(user.getClimate()))
                 .build();
     }
