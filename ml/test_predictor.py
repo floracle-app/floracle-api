@@ -116,6 +116,45 @@ class TestWateringPredictor(unittest.TestCase):
         self.assertEqual(result["predicted_date"], str(now.date()))
         print("\n[PASS] Immediate Water Needed Test:", result)
 
+    def test_zero_moisture_percent_preserved(self):
+        """0% moisturePercent must not fall back to rawMoisture when 0 is falsy."""
+        now = datetime.now()
+        readings = [
+            {"recorded_at": (now - timedelta(hours=6)).isoformat(), "moisturePercent": 15, "rawMoisture": 3020},
+            {"recorded_at": (now - timedelta(hours=3)).isoformat(), "moisturePercent": 5, "rawMoisture": 3025},
+            {"recorded_at": now.isoformat(), "moisturePercent": 0, "rawMoisture": 3029},
+        ]
+
+        result = self.predictor.predict(
+            vessel_id=self.vessel_id,
+            vessel_readings=readings,
+            plant_info=self.plant_info,
+            vessel_info=self.vessel_info,
+        )
+
+        self.assertEqual(result["status"], "NEEDS_WATER_NOW")
+        self.assertEqual(result["hours_remaining"], 0.0)
+
+    def test_mixed_timezone_timestamps_do_not_crash(self):
+        """UTC 'Z' timestamps and naive timestamps sort and compute cleanly together."""
+        now = datetime.utcnow()
+        readings = [
+            {"valTimestamp": (now - timedelta(hours=10)).isoformat() + "Z", "moisturePercent": 70},
+            {"valTimestamp": (now - timedelta(hours=5)).isoformat(), "moisturePercent": 65},
+            {"valTimestamp": now.isoformat() + "+00:00", "moisturePercent": 60},
+        ]
+
+        result = self.predictor.predict(
+            vessel_id=self.vessel_id,
+            vessel_readings=readings,
+            plant_info=self.plant_info,
+            vessel_info=self.vessel_info,
+            zone_readings=[{"ambientTemperature": 22.0, "ambientHumidity": 50.0, "lux": 0.0}],
+        )
+
+        self.assertEqual(result["tier_used"], "TIER_2_REGRESSION")
+        self.assertGreater(result["hours_remaining"], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

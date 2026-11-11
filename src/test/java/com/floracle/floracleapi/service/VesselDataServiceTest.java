@@ -31,6 +31,7 @@ class VesselDataServiceTest {
     private PlantRepository plantRepository;
     private ZoneDataRepository zoneDataRepository;
     private WateringPredictionRepository predictionRepository;
+    private PredictionService predictionService;
     private VesselDataService vesselDataService;
 
     private UUID vesselId;
@@ -45,6 +46,7 @@ class VesselDataServiceTest {
         plantRepository = Mockito.mock(PlantRepository.class);
         zoneDataRepository = Mockito.mock(ZoneDataRepository.class);
         predictionRepository = Mockito.mock(WateringPredictionRepository.class);
+        predictionService = Mockito.mock(PredictionService.class);
 
         vesselDataService = new VesselDataService(
                 vesselDataRepository,
@@ -52,7 +54,8 @@ class VesselDataServiceTest {
                 vesselRepository,
                 plantRepository,
                 zoneDataRepository,
-                predictionRepository
+                predictionRepository,
+                predictionService
         );
 
         vesselId = UUID.randomUUID();
@@ -152,6 +155,32 @@ class VesselDataServiceTest {
         assertEquals("ATTENTION_NEEDED", status.getOverallStatus());
         assertEquals("TOO_LOW", status.getMoisture().getStatus());
         assertEquals("Thirsty", status.getMoisture().getLabel());
+    }
+
+    @Test
+    void getVesselCareStatus_MissingPrediction_FallsBackToPredictionService() {
+        Vessel vessel = Vessel.builder().id(vesselId).plantId(plantId).zoneId(zoneId).vesselLabel("Lobby Fig").build();
+        Plant plant = Plant.builder().id(plantId).commonName("Fiddle Leaf Fig").moistureMin(30).moistureMax(75).build();
+        com.floracle.floracleapi.dto.PredictionResponseDto mlPred = com.floracle.floracleapi.dto.PredictionResponseDto.builder()
+                .vesselId(vesselId)
+                .predictedDate(java.time.LocalDate.now().plusDays(2))
+                .daysRemaining(2L)
+                .confidence(java.math.BigDecimal.valueOf(0.88))
+                .status("OPTIMAL")
+                .build();
+
+        when(vesselRepository.findById(vesselId)).thenReturn(Optional.of(vessel));
+        when(plantRepository.findById(plantId)).thenReturn(Optional.of(plant));
+        when(predictionRepository.findFirstByVesselIdOrderByPredictedAtDesc(vesselId)).thenReturn(Optional.empty());
+        when(predictionService.getLatestWateringPrediction(vesselId)).thenReturn(mlPred);
+
+        VesselCareStatusDto status = vesselDataService.getVesselCareStatus(vesselId);
+
+        assertNotNull(status);
+        assertNotNull(status.getWateringPrediction());
+        assertEquals(2L, status.getWateringPrediction().getDaysRemaining());
+        assertEquals(0.88, status.getWateringPrediction().getConfidence());
+        assertEquals("OPTIMAL", status.getWateringPrediction().getStatus());
     }
 }
 

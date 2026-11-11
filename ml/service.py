@@ -12,7 +12,7 @@ import json
 import os
 import sys
 from datetime import datetime, timedelta
-from predictor import WateringPredictor
+from predictor import WateringPredictor, _first_not_none
 from synthetic_data import generate_drying_cycle
 from advisor import PlantHealthAdvisor
 
@@ -39,6 +39,28 @@ class PredictionRequestHandler(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self):
         self._set_headers(200)
+
+    def _read_json_body(self):
+        """Reads and parses a JSON request body supporting Content-Length and chunked transfer encoding."""
+        transfer_encoding = (self.headers.get("Transfer-Encoding") or "").lower()
+        if "chunked" in transfer_encoding:
+            chunks = []
+            while True:
+                size_line = self.rfile.readline().strip()
+                if not size_line:
+                    break
+                chunk_size = int(size_line.split(b";", 1)[0], 16)
+                if chunk_size == 0:
+                    while self.rfile.readline() not in (b"", b"\r\n", b"\n"):
+                        pass
+                    break
+                chunks.append(self.rfile.read(chunk_size))
+                self.rfile.read(2)
+            body = b"".join(chunks).decode("utf-8")
+        else:
+            content_length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(content_length).decode("utf-8")
+        return json.loads(body) if body else {}
 
     def do_GET(self):
         if self.path == "/health":
@@ -87,9 +109,7 @@ class PredictionRequestHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/predict":
             try:
-                content_length = int(self.headers.get("Content-Length", 0))
-                body = self.rfile.read(content_length).decode("utf-8")
-                payload = json.loads(body)
+                payload = self._read_json_body()
 
                 vessel_id = payload.get("vessel_id", "unknown-vessel")
                 vessel_readings = payload.get("vessel_readings", [])
@@ -117,9 +137,7 @@ class PredictionRequestHandler(BaseHTTPRequestHandler):
             and test sensor data cleaning and prediction.
             """
             try:
-                content_length = int(self.headers.get("Content-Length", 0))
-                body = self.rfile.read(content_length).decode("utf-8")
-                payload = json.loads(body)
+                payload = self._read_json_body()
 
                 samples = payload.get("samples", [])
                 pot_size = payload.get("pot_size_inches", 8)
@@ -128,15 +146,15 @@ class PredictionRequestHandler(BaseHTTPRequestHandler):
 
                 cleaned_samples = []
                 for s in samples:
-                    raw_moist = s.get("rawMoisture") or s.get("soil_moisture_raw")
-                    pct_moist = s.get("moisturePercent") or s.get("soil_moisture")
-                    
+                    raw_moist = _first_not_none(s, "rawMoisture", "soil_moisture_raw", "raw_moisture")
+                    pct_moist = _first_not_none(s, "moisturePercent", "soil_moisture", "moisture_percent")
+
                     if pct_moist is None and raw_moist is not None and cleaner:
                         pct_moist = cleaner.raw_adc_to_percent(float(raw_moist))
 
                     cleaned_samples.append({
-                        "recorded_at": s.get("recorded_at") or s.get("valTimestamp") or datetime.now().isoformat(),
-                        "soil_moisture": pct_moist or 50.0,
+                        "recorded_at": _first_not_none(s, "recorded_at", "valTimestamp", "val_timestamp") or datetime.now().isoformat(),
+                        "soil_moisture": 50.0 if pct_moist is None else pct_moist,
                         "raw_adc": raw_moist
                     })
 
@@ -162,9 +180,7 @@ class PredictionRequestHandler(BaseHTTPRequestHandler):
 
         elif self.path in ["/diagnose", "/advisor"]:
             try:
-                content_length = int(self.headers.get("Content-Length", 0))
-                body = self.rfile.read(content_length).decode("utf-8")
-                payload = json.loads(body)
+                payload = self._read_json_body()
 
                 plant_name = payload.get("plant_name", "Houseplant")
                 observation = payload.get("observation", "")
