@@ -94,6 +94,11 @@ class WateringPredictor:
 
         now = datetime.now()
 
+        # Check immediate need first so dry pots with sparse/short telemetry don't say OPTIMAL
+        if clean_readings and clean_readings[-1][1] <= moisture_min:
+            tier = "TIER_2_REGRESSION" if len(clean_readings) >= 3 else "TIER_1_COLD_START"
+            return self._immediate_water_prediction(vessel_id, now, tier_used=tier)
+
         # If insufficient readings (< 3 readings or span < 3 hours), fallback to Tier 1 Cold Start
         if len(clean_readings) < 3 or (clean_readings[-1][0] - clean_readings[0][0]).total_seconds() < 10800:
             return self._cold_start_prediction(
@@ -115,22 +120,6 @@ class WateringPredictor:
                 env_multiplier=env_multiplier,
                 now=now,
             )
-
-        current_moisture = cycle_readings[-1][1]
-
-        # Check if water is needed immediately
-        if current_moisture <= moisture_min:
-            return {
-                "vessel_id": vessel_id,
-                "prediction_type_id": self.DEFAULT_PREDICTION_TYPE_ID,
-                "predicted_date": str(now.date()),
-                "predicted_at": now.isoformat(),
-                "confidence": 0.9500,
-                "hours_remaining": 0.0,
-                "status": "NEEDS_WATER_NOW",
-                "tier_used": "TIER_2_REGRESSION",
-                "ml_engine": "Scikit-Learn/RandomForest" if self.sklearn_model else "Analytical-OLS"
-            }
 
         # Calculate prediction: combine Scikit-Learn inference with active time-series regression
         hours_remaining, confidence = self._fit_depletion_regression(
@@ -162,6 +151,25 @@ class WateringPredictor:
             "status": status,
             "tier_used": "TIER_2_REGRESSION",
             "ml_engine": "Scikit-Learn/RandomForest" if self.sklearn_model else "Analytical-OLS"
+        }
+
+    def _immediate_water_prediction(
+        self,
+        vessel_id: str,
+        now: datetime,
+        tier_used: str = "TIER_2_REGRESSION",
+    ) -> Dict[str, Any]:
+        """Returns immediate watering alert when the latest moisture reading is already at or below threshold."""
+        return {
+            "vessel_id": vessel_id,
+            "prediction_type_id": self.DEFAULT_PREDICTION_TYPE_ID,
+            "predicted_date": str(now.date()),
+            "predicted_at": now.isoformat(),
+            "confidence": 0.9500,
+            "hours_remaining": 0.0,
+            "status": "NEEDS_WATER_NOW",
+            "tier_used": tier_used,
+            "ml_engine": "Scikit-Learn/RandomForest" if self.sklearn_model else "Analytical-OLS",
         }
 
     def _cold_start_prediction(

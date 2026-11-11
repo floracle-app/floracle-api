@@ -239,4 +239,29 @@ class PredictionServiceTest {
         List<Integer> small = List.of(1, 2, 3);
         assertEquals(small, PredictionService.downsample(small, 10));
     }
+
+    @Test
+    void generateAndSavePrediction_MlOfflineAndShortDryTelemetry_ReturnsNeedsWaterNow() {
+        Vessel vessel = Vessel.builder().id(vesselId).plantId(plantId).vesselSize(6).build();
+        Plant plant = Plant.builder().id(plantId).moistureMin(25).moistureMax(65).build();
+        LocalDateTime now = LocalDateTime.now();
+        List<VesselData> shortDryReadings = List.of(
+                VesselData.builder().vesselId(vesselId).valTimestamp(now.minusMinutes(2)).moisturePercent(5).build(),
+                VesselData.builder().vesselId(vesselId).valTimestamp(now).moisturePercent(5).build()
+        );
+
+        when(vesselRepository.findById(vesselId)).thenReturn(Optional.of(vessel));
+        when(plantRepository.findById(plantId)).thenReturn(Optional.of(plant));
+        when(vesselDataRepository.findByVesselIdAndValTimestampAfterOrderByValTimestampAsc(eq(vesselId), any()))
+                .thenReturn(shortDryReadings);
+        when(mlPredictionClient.predict(any())).thenReturn(Optional.empty());
+        when(predictionRepository.save(any(WateringPrediction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PredictionResponseDto dto = predictionService.generateAndSavePrediction(vesselId);
+
+        assertEquals("NEEDS_WATER_NOW", dto.getStatus());
+        assertEquals(0.0, dto.getHoursRemaining());
+        assertEquals(LocalDate.now(), dto.getPredictedDate());
+    }
 }
+

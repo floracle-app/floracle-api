@@ -208,6 +208,11 @@ public class PredictionService {
                 ? plant.getWateringBenchmarkDays() : 7;
         int potSize = (vessel.getVesselSize() != null && vessel.getVesselSize() > 0) ? vessel.getVesselSize() : 8;
 
+        if (!readings.isEmpty() && readings.get(readings.size() - 1).getMoisturePercent() <= moistureMin) {
+            String tier = readings.size() >= 3 ? "TIER_2_REGRESSION" : "TIER_1_COLD_START";
+            return new FallbackResult(LocalDate.now(), 0.95, 0.0, "NEEDS_WATER_NOW", tier);
+        }
+
         if (readings.size() >= 3) {
             // Isolate latest drying segment since most recent >= 12% watering jump
             int startIdx = 0;
@@ -224,10 +229,6 @@ public class PredictionService {
 
                 if (spanSeconds >= 10800) {
                     int latestMoisture = cycle.get(cycle.size() - 1).getMoisturePercent();
-                    if (latestMoisture <= moistureMin) {
-                        return new FallbackResult(LocalDate.now(), 0.95, 0.0, "NEEDS_WATER_NOW", "TIER_2_REGRESSION");
-                    }
-
                     double slope = computeOlsSlopePerHour(cycle, t0);
                     if (slope < -0.01) {
                         double hoursRemaining = (latestMoisture - moistureMin) / Math.abs(slope);

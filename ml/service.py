@@ -7,7 +7,7 @@ Lightweight REST API service serving:
 Runs on port 8082.
 """
 
-from http.server import HTTPServer, BaseHTTPRequestHandler
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 import json
 import os
 import sys
@@ -205,7 +205,7 @@ class PredictionRequestHandler(BaseHTTPRequestHandler):
 
 
 def run_server(port=PORT):
-    server = HTTPServer(("0.0.0.0", port), PredictionRequestHandler)
+    server = ThreadingHTTPServer(("0.0.0.0", port), PredictionRequestHandler)
     print(f"[Floracle ML & Advisor] Microservice running on http://localhost:{port}")
     try:
         server.serve_forever()

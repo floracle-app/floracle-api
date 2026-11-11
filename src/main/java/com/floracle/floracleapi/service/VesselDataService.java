@@ -209,7 +209,7 @@ public class VesselDataService {
                     .predictedDate(p.getPredictedDate() != null ? p.getPredictedDate().toString() : null)
                     .daysRemaining(daysRemaining)
                     .confidence(p.getConfidence() != null ? p.getConfidence().doubleValue() : null)
-                    .status(daysRemaining != null && daysRemaining <= 0 ? "NEEDS_WATER_NOW" : "OPTIMAL")
+                    .status(resolvePredictionStatus(daysRemaining))
                     .build();
         }
         return tryGeneratePredictionSummary(vesselId);
@@ -224,7 +224,7 @@ public class VesselDataService {
             Long daysRemaining = generated.getDaysRemaining();
             String status = generated.getStatus() != null
                     ? generated.getStatus()
-                    : (daysRemaining != null && daysRemaining <= 0 ? "NEEDS_WATER_NOW" : "OPTIMAL");
+                    : resolvePredictionStatus(daysRemaining);
             return PredictionSummaryDto.builder()
                     .predictedDate(generated.getPredictedDate() != null ? generated.getPredictedDate().toString() : null)
                     .daysRemaining(daysRemaining)
@@ -234,6 +234,16 @@ public class VesselDataService {
         } catch (RuntimeException ignored) {
             return null;
         }
+    }
+
+    private String resolvePredictionStatus(Long daysRemaining) {
+        if (daysRemaining == null) {
+            return "OPTIMAL";
+        }
+        if (daysRemaining <= 0) {
+            return "NEEDS_WATER_NOW";
+        }
+        return daysRemaining == 1 ? "WATER_SOON" : "OPTIMAL";
     }
 
     private MetricStatus evaluateMetric(Number current, Number min, Number max, String unit, String metricName) {

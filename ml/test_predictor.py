@@ -155,6 +155,26 @@ class TestWateringPredictor(unittest.TestCase):
         self.assertEqual(result["tier_used"], "TIER_2_REGRESSION")
         self.assertGreater(result["hours_remaining"], 0.0)
 
+    def test_short_history_already_dry_needs_water_now(self):
+        """Dry pots with sparse or short-span telemetry still flag NEEDS_WATER_NOW instead of OPTIMAL."""
+        now = datetime.now()
+        readings = [
+            {"recorded_at": (now - timedelta(minutes=2)).isoformat(), "soil_moisture": 5},
+            {"recorded_at": (now - timedelta(minutes=1)).isoformat(), "soil_moisture": 5},
+            {"recorded_at": now.isoformat(), "soil_moisture": 5},
+        ]
+
+        result = self.predictor.predict(
+            vessel_id=self.vessel_id,
+            vessel_readings=readings,
+            plant_info=self.plant_info,
+            vessel_info=self.vessel_info,
+        )
+
+        self.assertEqual(result["status"], "NEEDS_WATER_NOW")
+        self.assertEqual(result["hours_remaining"], 0.0)
+        self.assertEqual(result["predicted_date"], str(now.date()))
+
 
 if __name__ == "__main__":
     unittest.main()
