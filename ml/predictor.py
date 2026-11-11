@@ -5,11 +5,20 @@ environmental evapotranspiration factors, pot geometry, and botanical baselines.
 Integrates trained Scikit-Learn regression pipelines with physical time-series calibration.
 """
 
-from datetime import datetime, timedelta, date
+from datetime import datetime, timedelta, date, timezone
 from typing import List, Dict, Any, Optional, Tuple
 import numpy as np
 import math
 import os
+
+
+def _first_not_none(mapping: Dict[str, Any], *keys: str) -> Any:
+    """Return the first value whose key is present and not None (preserving 0 / 0.0)."""
+    for key in keys:
+        val = mapping.get(key)
+        if val is not None:
+            return val
+    return None
 
 try:
     import joblib
@@ -67,10 +76,12 @@ class WateringPredictor:
         :param zone_readings: Optional list of dicts with 'air_temp', 'air_humidity', 'light'
         :return: Dict matching watering_prediction schema
         """
-        moisture_min = plant_info.get("moisture_min") or 25
-        moisture_max = plant_info.get("moisture_max") or 80
-        benchmark_days = plant_info.get("watering_benchmark_days") or 7
-        pot_size = vessel_info.get("vessel_size") or 8  # default 8-inch pot
+        moisture_min = _first_not_none(plant_info, "moisture_min")
+        moisture_min = 25 if moisture_min is None else moisture_min
+        moisture_max = _first_not_none(plant_info, "moisture_max")
+        moisture_max = 80 if moisture_max is None else moisture_max
+        benchmark_days = _first_not_none(plant_info, "watering_benchmark_days") or 7
+        pot_size = _first_not_none(vessel_info, "vessel_size") or 8  # default 8-inch pot
 
         # Clean and sort telemetry
         clean_readings = self._clean_and_sort_readings(vessel_readings)
@@ -82,6 +93,11 @@ class WateringPredictor:
         env_multiplier = self._calc_env_multiplier(avg_temp, avg_humidity, avg_lux)
 
         now = datetime.now()
+
+        # Check immediate need first so dry pots with sparse/short telemetry don't say OPTIMAL
+        if clean_readings and clean_readings[-1][1] <= moisture_min:
+            tier = "TIER_2_REGRESSION" if len(clean_readings) >= 3 else "TIER_1_COLD_START"
+            return self._immediate_water_prediction(vessel_id, now, tier_used=tier)
 
         # If insufficient readings (< 3 readings or span < 3 hours), fallback to Tier 1 Cold Start
         if len(clean_readings) < 3 or (clean_readings[-1][0] - clean_readings[0][0]).total_seconds() < 10800:
@@ -104,22 +120,6 @@ class WateringPredictor:
                 env_multiplier=env_multiplier,
                 now=now,
             )
-
-        current_moisture = cycle_readings[-1][1]
-
-        # Check if water is needed immediately
-        if current_moisture <= moisture_min:
-            return {
-                "vessel_id": vessel_id,
-                "prediction_type_id": self.DEFAULT_PREDICTION_TYPE_ID,
-                "predicted_date": str(now.date()),
-                "predicted_at": now.isoformat(),
-                "confidence": 0.9500,
-                "hours_remaining": 0.0,
-                "status": "NEEDS_WATER_NOW",
-                "tier_used": "TIER_2_REGRESSION",
-                "ml_engine": "Scikit-Learn/RandomForest" if self.sklearn_model else "Analytical-OLS"
-            }
 
         # Calculate prediction: combine Scikit-Learn inference with active time-series regression
         hours_remaining, confidence = self._fit_depletion_regression(
@@ -153,6 +153,25 @@ class WateringPredictor:
             "ml_engine": "Scikit-Learn/RandomForest" if self.sklearn_model else "Analytical-OLS"
         }
 
+    def _immediate_water_prediction(
+        self,
+        vessel_id: str,
+        now: datetime,
+        tier_used: str = "TIER_2_REGRESSION",
+    ) -> Dict[str, Any]:
+        """Returns immediate watering alert when the latest moisture reading is already at or below threshold."""
+        return {
+            "vessel_id": vessel_id,
+            "prediction_type_id": self.DEFAULT_PREDICTION_TYPE_ID,
+            "predicted_date": str(now.date()),
+            "predicted_at": now.isoformat(),
+            "confidence": 0.9500,
+            "hours_remaining": 0.0,
+            "status": "NEEDS_WATER_NOW",
+            "tier_used": tier_used,
+            "ml_engine": "Scikit-Learn/RandomForest" if self.sklearn_model else "Analytical-OLS",
+        }
+
     def _cold_start_prediction(
         self,
         vessel_id: str,
@@ -181,8 +200,10 @@ class WateringPredictor:
     def _clean_and_sort_readings(self, readings: List[Dict[str, Any]]) -> List[Tuple[datetime, float]]:
         cleaned = []
         for r in readings:
-            dt_raw = r.get("recorded_at") or r.get("valTimestamp")
-            moist_raw = r.get("soil_moisture") or r.get("moisturePercent") or r.get("rawMoisture")
+            dt_raw = _first_not_none(r, "recorded_at", "valTimestamp", "val_timestamp")
+            moist_raw = _first_not_none(
+                r, "soil_moisture", "moisturePercent", "moisture_percent", "rawMoisture", "raw_moisture"
+            )
             if dt_raw is None or moist_raw is None:
                 continue
 
@@ -195,6 +216,10 @@ class WateringPredictor:
                 dt = dt_raw
             else:
                 continue
+
+            # Normalize aware timestamps to naive UTC so mixed formats compare cleanly
+            if dt.tzinfo is not None:
+                dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
 
             try:
                 moist = float(moist_raw)
@@ -315,9 +340,19 @@ class WateringPredictor:
         if not zone_readings:
             return self.baseline_temp_c, self.baseline_humidity, 3000.0
 
-        temps = [r.get("air_temp") or r.get("ambientTemperature") for r in zone_readings if (r.get("air_temp") or r.get("ambientTemperature")) is not None]
-        humids = [r.get("air_humidity") or r.get("ambientHumidity") for r in zone_readings if (r.get("air_humidity") or r.get("ambientHumidity")) is not None]
-        luxes = [r.get("light") or r.get("lux") for r in zone_readings if (r.get("light") or r.get("lux")) is not None]
+        temps = []
+        humids = []
+        luxes = []
+        for r in zone_readings:
+            t = _first_not_none(r, "air_temp", "ambientTemperature", "ambient_temperature")
+            h = _first_not_none(r, "air_humidity", "ambientHumidity", "ambient_humidity")
+            lx = _first_not_none(r, "light", "lux")
+            if t is not None:
+                temps.append(float(t))
+            if h is not None:
+                humids.append(float(h))
+            if lx is not None:
+                luxes.append(float(lx))
 
         avg_temp = float(np.mean(temps)) if temps else self.baseline_temp_c
         avg_hum = float(np.mean(humids)) if humids else self.baseline_humidity

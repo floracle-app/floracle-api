@@ -27,6 +27,12 @@ public class PredictionController {
         return ResponseEntity.ok(dto);
     }
 
+    @PostMapping("/vessel/{vesselId}/generate")
+    public ResponseEntity<PredictionResponseDto> generatePrediction(@PathVariable UUID vesselId) {
+        PredictionResponseDto dto = predictionService.generateAndSavePrediction(vesselId);
+        return ResponseEntity.ok(dto);
+    }
+
     @GetMapping("/vessel/{vesselId}/history")
     public ResponseEntity<List<WateringPrediction>> getPredictionHistory(@PathVariable UUID vesselId) {
         List<WateringPrediction> history = predictionService.getPredictionHistory(vesselId);

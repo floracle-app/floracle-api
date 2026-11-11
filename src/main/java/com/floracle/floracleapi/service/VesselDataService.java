@@ -1,5 +1,6 @@
 package com.floracle.floracleapi.service;
 
+import com.floracle.floracleapi.dto.PredictionResponseDto;
 import com.floracle.floracleapi.dto.VesselCareStatusDto;
 import com.floracle.floracleapi.dto.VesselCareStatusDto.MetricStatus;
 import com.floracle.floracleapi.dto.VesselCareStatusDto.PredictionSummaryDto;
@@ -25,6 +26,7 @@ public class VesselDataService {
     private final PlantRepository plantRepository;
     private final ZoneDataRepository zoneDataRepository;
     private final WateringPredictionRepository predictionRepository;
+    private final PredictionService predictionService;
 
     @Autowired
     public VesselDataService(VesselDataRepository vesselDataRepository,
@@ -32,13 +34,15 @@ public class VesselDataService {
                              VesselRepository vesselRepository,
                              PlantRepository plantRepository,
                              ZoneDataRepository zoneDataRepository,
-                             WateringPredictionRepository predictionRepository) {
+                             WateringPredictionRepository predictionRepository,
+                             PredictionService predictionService) {
         this.vesselDataRepository = vesselDataRepository;
         this.vesselSensorRepository = vesselSensorRepository;
         this.vesselRepository = vesselRepository;
         this.plantRepository = plantRepository;
         this.zoneDataRepository = zoneDataRepository;
         this.predictionRepository = predictionRepository;
+        this.predictionService = predictionService;
     }
 
     public List<VesselData> getAll(UUID vesselId) {
@@ -115,8 +119,8 @@ public class VesselDataService {
     /**
      * Evaluates the latest telemetry against the plant's botanical limits.
      * Returns structured status badges: TOO_LOW, IDEAL, TOO_HIGH.
+     * Intentionally non-read-only so missing/stale predictions can be generated and persisted.
      */
-    @Transactional(readOnly = true)
     public VesselCareStatusDto getVesselCareStatus(UUID vesselId) {
         Vessel vessel = vesselRepository.findById(vesselId)
                 .orElseThrow(() -> new ResourceNotFound("Vessel not found: " + vesselId));
@@ -169,21 +173,8 @@ public class VesselDataService {
             overall = "ATTENTION_NEEDED";
         }
 
-        // Watering prediction summary
-        PredictionSummaryDto predSummary = null;
-        if (latestPrediction.isPresent()) {
-            WateringPrediction p = latestPrediction.get();
-            Long daysRemaining = null;
-            if (p.getPredictedDate() != null) {
-                daysRemaining = ChronoUnit.DAYS.between(LocalDate.now(), p.getPredictedDate());
-            }
-            predSummary = PredictionSummaryDto.builder()
-                    .predictedDate(p.getPredictedDate() != null ? p.getPredictedDate().toString() : null)
-                    .daysRemaining(daysRemaining)
-                    .confidence(p.getConfidence() != null ? p.getConfidence().doubleValue() : null)
-                    .status(daysRemaining != null && daysRemaining <= 0 ? "NEEDS_WATER_NOW" : "OPTIMAL")
-                    .build();
-        }
+        // Watering prediction summary (auto-generates via ML pipeline if missing)
+        PredictionSummaryDto predSummary = buildPredictionSummary(vesselId, latestPrediction);
 
         return VesselCareStatusDto.builder()
                 .vesselId(vessel.getId())
@@ -199,6 +190,63 @@ public class VesselDataService {
                 .overallStatus(overall)
                 .wateringPrediction(predSummary)
                 .build();
+    }
+
+    private PredictionSummaryDto buildPredictionSummary(UUID vesselId,
+                                                        Optional<WateringPrediction> latestPrediction) {
+        if (latestPrediction.isPresent()) {
+            WateringPrediction p = latestPrediction.get();
+            boolean isStale = p.getPredictedAt() != null
+                    && p.getPredictedAt().isBefore(java.time.LocalDateTime.now().minusMinutes(30));
+            if (isStale) {
+                PredictionSummaryDto refreshed = tryGeneratePredictionSummary(vesselId);
+                if (refreshed != null) {
+                    return refreshed;
+                }
+            }
+            Long daysRemaining = null;
+            if (p.getPredictedDate() != null) {
+                daysRemaining = ChronoUnit.DAYS.between(LocalDate.now(), p.getPredictedDate());
+            }
+            return PredictionSummaryDto.builder()
+                    .predictedDate(p.getPredictedDate() != null ? p.getPredictedDate().toString() : null)
+                    .daysRemaining(daysRemaining)
+                    .confidence(p.getConfidence() != null ? p.getConfidence().doubleValue() : null)
+                    .status(resolvePredictionStatus(daysRemaining))
+                    .build();
+        }
+        return tryGeneratePredictionSummary(vesselId);
+    }
+
+    private PredictionSummaryDto tryGeneratePredictionSummary(UUID vesselId) {
+        try {
+            PredictionResponseDto generated = predictionService.getLatestWateringPrediction(vesselId);
+            if (generated == null) {
+                return null;
+            }
+            Long daysRemaining = generated.getDaysRemaining();
+            String status = generated.getStatus() != null
+                    ? generated.getStatus()
+                    : resolvePredictionStatus(daysRemaining);
+            return PredictionSummaryDto.builder()
+                    .predictedDate(generated.getPredictedDate() != null ? generated.getPredictedDate().toString() : null)
+                    .daysRemaining(daysRemaining)
+                    .confidence(generated.getConfidence() != null ? generated.getConfidence().doubleValue() : null)
+                    .status(status)
+                    .build();
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private String resolvePredictionStatus(Long daysRemaining) {
+        if (daysRemaining == null) {
+            return "OPTIMAL";
+        }
+        if (daysRemaining <= 0) {
+            return "NEEDS_WATER_NOW";
+        }
+        return daysRemaining == 1 ? "WATER_SOON" : "OPTIMAL";
     }
 
     private MetricStatus evaluateMetric(Number current, Number min, Number max, String unit, String metricName) {

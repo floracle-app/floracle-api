@@ -23,4 +23,7 @@ public class PredictionResponseDto {
     private LocalDateTime predictedAt;
     private BigDecimal confidence;
     private String status;
+    private Double hoursRemaining;
+    private String tierUsed;
+    private String mlEngine;
 }
