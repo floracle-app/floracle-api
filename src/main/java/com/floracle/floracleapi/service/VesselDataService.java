@@ -65,8 +65,11 @@ public class VesselDataService {
         return vesselDataRepository.save(vesselData);
     }
 
-    public List<VesselData> findBySensor(String sensorId) {
-        return vesselDataRepository.findByVesselId(findVesselId(sensorId));
+    /** Newest reading for the vessel the sensor is paired to, as a list of zero or one rows. */
+    public List<VesselData> findLatestBySensor(String sensorId) {
+        return vesselDataRepository.findFirstByVesselIdOrderByValTimestampDesc(findVesselId(sensorId))
+                .map(List::of)
+                .orElseGet(List::of);
     }
 
     private UUID findVesselId(String sensorId) {
