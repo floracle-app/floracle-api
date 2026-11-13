@@ -23,7 +23,10 @@ public class AlertService {
     static final int CONFIRM_READINGS = 2;            // out of range this many readings in a row before alerting
     static final int DROP_WINDOW = 4;                 // readings looked at for a rapid moisture drop
     static final double DROP_POINTS = 25.0;           // percentage points of moisture lost across that window
-    static final Duration OFFLINE_AFTER = Duration.ofHours(6); // no reading for this long = sensor offline
+    static final Duration OFFLINE_AFTER = Duration.ofHours(6);      // no reading for this long = sensor offline
+    static final Duration NOTIFY_COOLDOWN = Duration.ofHours(12);   // no repeat push for the same type within this time
+    static final Duration DRASTIC_TEMP_WINDOW = Duration.ofHours(4);
+    static final double DRASTIC_TEMP_DROP_C = 15.0 * 5.0 / 9.0;     // 15 degrees F, in C
 
     private final VesselAlertRepository alerts;
     private final SuggestionRepository suggestions;
@@ -90,15 +93,23 @@ public class AlertService {
 
     // ------------------------------------------------------------------ evaluating
 
+    /** Same as the 5-argument version, without the recent-temperature check. */
+    @Transactional
+    public List<AlertDto> processVessel(UUID vesselId, PlantRanges ranges, List<ReadingSnapshot> latestFirst, Instant now) {
+        return processVessel(vesselId, ranges, latestFirst, now, null);
+    }
+
     /**
      * Checks one vessel's latest readings against its plant's ranges, opens new alerts and closes
      * the ones that cleared.
      *
-     * @param latestFirst readings in real units, newest first
+     * @param latestFirst    readings in real units, newest first
+     * @param windowMaxTempC highest valid temperature in the last few hours, or null if unknown
      * @return the alerts that were newly opened by this call
      */
     @Transactional
-    public List<AlertDto> processVessel(UUID vesselId, PlantRanges ranges, List<ReadingSnapshot> latestFirst, Instant now) {
+    public List<AlertDto> processVessel(UUID vesselId, PlantRanges ranges, List<ReadingSnapshot> latestFirst,
+                                        Instant now, Double windowMaxTempC) {
         List<VesselAlert> openAlerts = alerts.findByVesselIdAndResolvedAtIsNull(vesselId);
         Set<AlertType> open = EnumSet.noneOf(AlertType.class);
         openAlerts.forEach(a -> open.add(a.getType()));
@@ -113,11 +124,26 @@ public class AlertService {
             stillViolating = EnumSet.copyOf(open);
             stillViolating.add(AlertType.SENSOR_OFFLINE);
         } else {
-            confirmed = AlertRuleEvaluator.confirmed(ranges, latestFirst, CONFIRM_READINGS);
-            stillViolating = AlertRuleEvaluator.evaluate(ranges, newest);
-            if (AlertRuleEvaluator.rapidMoistureDrop(latestFirst, DROP_WINDOW, DROP_POINTS)) {
+            // Impossible values (like the -127 a disconnected temperature probe sends) are removed
+            // before the range rules run, so they can't raise false alerts.
+            List<ReadingSnapshot> clean = latestFirst.stream().map(AlertRuleEvaluator::sanitize).toList();
+            confirmed = AlertRuleEvaluator.confirmed(ranges, clean, CONFIRM_READINGS);
+            stillViolating = AlertRuleEvaluator.stillViolating(ranges, clean.get(0), open);
+            if (AlertRuleEvaluator.rapidMoistureDrop(clean, DROP_WINDOW, DROP_POINTS)) {
                 confirmed.add(AlertType.RAPID_MOISTURE_DROP);
                 stillViolating.add(AlertType.RAPID_MOISTURE_DROP);
+            }
+            // The bad readings themselves raise their own alert.
+            if (AlertRuleEvaluator.sensorError(latestFirst, CONFIRM_READINGS)) {
+                confirmed.add(AlertType.SENSOR_ERROR);
+            }
+            if (AlertRuleEvaluator.isInvalid(newest)) {
+                stillViolating.add(AlertType.SENSOR_ERROR);
+            }
+            // A sudden cold draft: 15 degrees F below the highest temperature in the last 4 hours.
+            if (AlertRuleEvaluator.drasticTempDrop(windowMaxTempC, clean.get(0), DRASTIC_TEMP_DROP_C)) {
+                confirmed.add(AlertType.DRASTIC_TEMP_DROP);
+                stillViolating.add(AlertType.DRASTIC_TEMP_DROP);
             }
         }
 
@@ -141,6 +167,16 @@ public class AlertService {
             }
         }
         return mapper.toDtos(created);
+    }
+
+    /** Of the newly opened alerts, the ones worth a push: not a repeat of the same type within the cooldown. */
+    @Transactional(readOnly = true)
+    public List<AlertDto> notifiable(List<AlertDto> opened, Instant now) {
+        Instant since = now.minus(NOTIFY_COOLDOWN);
+        return opened.stream()
+                .filter(a -> !alerts.existsByVesselIdAndTypeAndCreatedAtAfterAndIdNot(
+                        a.vesselId(), a.type(), since, a.id()))
+                .toList();
     }
 
     private static boolean isOffline(ReadingSnapshot newest, Instant now) {
