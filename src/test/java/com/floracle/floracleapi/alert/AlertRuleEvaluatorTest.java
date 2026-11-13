@@ -28,6 +28,74 @@ class AlertRuleEvaluatorTest {
     }
 
     @Test
+    void impossibleValuesAreDetectedAndStripped() {
+        ReadingSnapshot bad = reading(40.0, 5000.0, -127.0, 50.0);
+        assertTrue(AlertRuleEvaluator.isInvalid(bad));
+        assertTrue(AlertRuleEvaluator.isInvalid(reading(40.0, 5000.0, 85.0, 50.0)));
+        assertFalse(AlertRuleEvaluator.isInvalid(reading(40.0, 5000.0, 22.0, 50.0)));
+        ReadingSnapshot clean = AlertRuleEvaluator.sanitize(bad);
+        assertNull(clean.tempC());
+        assertEquals(40.0, clean.moisturePercent());
+    }
+
+    @Test
+    void anImpossibleTemperatureDoesNotRaiseAColdAlert() {
+        ReadingSnapshot bad = reading(40.0, 5000.0, -127.0, 50.0);
+        assertTrue(AlertRuleEvaluator.evaluate(MONSTERA, AlertRuleEvaluator.sanitize(bad)).isEmpty());
+    }
+
+    @Test
+    void sensorErrorNeedsTheConfiguredNumberOfBadReadingsInARow() {
+        ReadingSnapshot bad = reading(40.0, null, -127.0, null);
+        ReadingSnapshot ok = reading(40.0, null, 22.0, null);
+        assertFalse(AlertRuleEvaluator.sensorError(List.of(bad), 2));
+        assertFalse(AlertRuleEvaluator.sensorError(List.of(bad, ok), 2));
+        assertTrue(AlertRuleEvaluator.sensorError(List.of(bad, bad), 2));
+    }
+
+    @Test
+    void anOpenLowMoistureAlertHoldsUntilMoistureIsPastTheBuffer() {
+        // Monstera moisture minimum is 15, so with the 3-point buffer it closes only above 18
+        Set<AlertType> open = EnumSet.of(AlertType.LOW_MOISTURE);
+        assertEquals(EnumSet.of(AlertType.LOW_MOISTURE),
+                AlertRuleEvaluator.stillViolating(MONSTERA, reading(16.0, 5000.0, 22.0, 50.0), open));
+        assertEquals(EnumSet.of(AlertType.LOW_MOISTURE),
+                AlertRuleEvaluator.stillViolating(MONSTERA, reading(18.0, 5000.0, 22.0, 50.0), open));
+        assertTrue(AlertRuleEvaluator.stillViolating(MONSTERA, reading(18.5, 5000.0, 22.0, 50.0), open).isEmpty());
+    }
+
+    @Test
+    void theBufferOnlyAppliesToAlertsThatAreAlreadyOpen() {
+        assertTrue(AlertRuleEvaluator.stillViolating(MONSTERA, reading(16.0, 5000.0, 22.0, 50.0),
+                EnumSet.noneOf(AlertType.class)).isEmpty());
+    }
+
+    @Test
+    void anOpenHighTemperatureAlertHoldsInsideTheBuffer() {
+        // Monstera temperature maximum is 32, buffer is 1 degree
+        Set<AlertType> open = EnumSet.of(AlertType.HIGH_TEMPERATURE);
+        assertEquals(EnumSet.of(AlertType.HIGH_TEMPERATURE),
+                AlertRuleEvaluator.stillViolating(MONSTERA, reading(40.0, 5000.0, 31.5, 50.0), open));
+        assertTrue(AlertRuleEvaluator.stillViolating(MONSTERA, reading(40.0, 5000.0, 30.5, 50.0), open).isEmpty());
+    }
+    @Test
+    void valueForSensorErrorIsTheImpossibleValue() {
+        assertEquals(-127.0, AlertRuleEvaluator.valueFor(AlertType.SENSOR_ERROR, reading(40.0, null, -127.0, null)));
+    }
+    @Test
+    void drasticTempDropNeedsFifteenDegreesFahrenheitFromTheWindowHigh() {
+        double dropC = 15.0 * 5.0 / 9.0;
+        assertTrue(AlertRuleEvaluator.drasticTempDrop(30.0, reading(40.0, null, 21.0, null), dropC));
+        assertFalse(AlertRuleEvaluator.drasticTempDrop(30.0, reading(40.0, null, 23.0, null), dropC));
+        assertFalse(AlertRuleEvaluator.drasticTempDrop(null, reading(40.0, null, 10.0, null), dropC));
+        assertFalse(AlertRuleEvaluator.drasticTempDrop(30.0, reading(40.0, null, null, null), dropC));
+    }
+
+    @Test
+    void valueForDrasticTempDropIsTheCurrentTemperature() {
+        assertEquals(21.0, AlertRuleEvaluator.valueFor(AlertType.DRASTIC_TEMP_DROP, reading(40.0, null, 21.0, null)));
+    }
+    @Test
     void boundariesAreInRange() {
         assertTrue(AlertRuleEvaluator.evaluate(MONSTERA, reading(15.0, 800.0, 12.0, 30.0)).isEmpty());
         assertTrue(AlertRuleEvaluator.evaluate(MONSTERA, reading(60.0, 15000.0, 32.0, 85.0)).isEmpty());

@@ -1,6 +1,6 @@
 package com.floracle.floracleapi.alert;
 
-import com.floracle.floracleapi.push.AlertPushNotifier; // NEW
+import com.floracle.floracleapi.push.AlertPushNotifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -21,15 +21,15 @@ public class AlertCheckJob {
 
     private final AlertService alertService;
     private final Optional<VesselAlertInputs> inputs;
-    private final AlertPushNotifier pushNotifier; // NEW
+    private final AlertPushNotifier pushNotifier;
     private boolean warnedNoInputs = false;
 
     public AlertCheckJob(AlertService alertService,
                          Optional<VesselAlertInputs> inputs,
-                         AlertPushNotifier pushNotifier) { // NEW parameter
+                         AlertPushNotifier pushNotifier) {
         this.alertService = alertService;
         this.inputs = inputs;
-        this.pushNotifier = pushNotifier; // NEW
+        this.pushNotifier = pushNotifier;
     }
 
     @Scheduled(
@@ -62,16 +62,18 @@ public class AlertCheckJob {
                     continue; // no plant on this vessel yet
                 }
                 List<ReadingSnapshot> readings = in.latestReadings(vesselId, AlertService.DROP_WINDOW);
+                Double windowMax = in.maxTemperatureSince(vesselId, now.minus(AlertService.DRASTIC_TEMP_WINDOW))
+                        .orElse(null);
 
-                // keep the newly opened alerts instead of only counting them
                 List<AlertDto> newlyOpened =
-                        alertService.processVessel(vesselId, ranges.get(), readings, now);
+                        alertService.processVessel(vesselId, ranges.get(), readings, now, windowMax);
                 opened += newlyOpened.size();
 
-                // push to the owner. A push problem must not stop the check or hide the count.
+                // Push to the owner, skipping repeats of the same type within the cooldown.
+                // A push problem must not stop the check or hide the count.
                 try {
-                    pushNotifier.notifyOpened(vesselId,
-                            newlyOpened.stream().map(AlertDto::message).toList());
+                    List<AlertDto> toPush = alertService.notifiable(newlyOpened, now);
+                    pushNotifier.notifyOpened(vesselId, toPush.stream().map(AlertDto::message).toList());
                 } catch (RuntimeException e) {
                     log.warn("Push notification failed for vessel {}", vesselId, e);
                 }

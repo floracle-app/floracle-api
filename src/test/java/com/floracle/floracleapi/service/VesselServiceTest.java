@@ -1,10 +1,13 @@
 package com.floracle.floracleapi.service;
 
 import com.floracle.floracleapi.dto.CreateVesselDto;
+import com.floracle.floracleapi.exception.ResourceNotFound;
 import com.floracle.floracleapi.model.Vessel;
 import com.floracle.floracleapi.model.VesselSensor;
+import com.floracle.floracleapi.model.Zone;
 import com.floracle.floracleapi.repository.VesselRepository;
 import com.floracle.floracleapi.repository.VesselSensorRepository;
+import com.floracle.floracleapi.repository.ZoneRepository;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
@@ -18,7 +21,8 @@ class VesselServiceTest {
 
     private final VesselRepository vessels = mock(VesselRepository.class);
     private final VesselSensorRepository sensors = mock(VesselSensorRepository.class);
-    private final VesselService service = new VesselService(vessels, sensors);
+    private final ZoneRepository zones = mock(ZoneRepository.class);
+    private final VesselService service = new VesselService(vessels, sensors, zones);
     private final UUID zoneId = UUID.randomUUID();
     private final UUID plantId = UUID.randomUUID();
 
@@ -83,5 +87,42 @@ class VesselServiceTest {
 
         assertNull(service.createVessel(dto("  ", "")).getSensor());
         verify(sensors, never()).findById(any());
+    }
+
+    private Zone zoneOf(UUID id, UUID userId) {
+        return Zone.builder().id(id).userId(userId).name("Zone").build();
+    }
+
+    @Test
+    void moveToZone_changesTheVesselsZone() {
+        saveReturnsArgument();
+        UUID user = UUID.randomUUID();
+        UUID target = UUID.randomUUID();
+        Vessel vessel = Vessel.builder().id(UUID.randomUUID()).zoneId(zoneId).build();
+        when(vessels.findById(vessel.getId())).thenReturn(Optional.of(vessel));
+        when(zones.findById(target)).thenReturn(Optional.of(zoneOf(target, user)));
+        when(zones.findById(zoneId)).thenReturn(Optional.of(zoneOf(zoneId, user)));
+
+        assertEquals(target, service.moveToZone(vessel.getId(), target).getZoneId());
+    }
+
+    @Test
+    void moveToZone_refusesAZoneOfAnotherUser() {
+        Vessel vessel = Vessel.builder().id(UUID.randomUUID()).zoneId(zoneId).build();
+        UUID target = UUID.randomUUID();
+        when(vessels.findById(vessel.getId())).thenReturn(Optional.of(vessel));
+        when(zones.findById(target)).thenReturn(Optional.of(zoneOf(target, UUID.randomUUID())));
+        when(zones.findById(zoneId)).thenReturn(Optional.of(zoneOf(zoneId, UUID.randomUUID())));
+
+        assertThrows(IllegalArgumentException.class, () -> service.moveToZone(vessel.getId(), target));
+        verify(vessels, never()).save(any());
+    }
+
+    @Test
+    void moveToZone_failsForAnUnknownZone() {
+        Vessel vessel = Vessel.builder().id(UUID.randomUUID()).zoneId(zoneId).build();
+        when(vessels.findById(vessel.getId())).thenReturn(Optional.of(vessel));
+
+        assertThrows(ResourceNotFound.class, () -> service.moveToZone(vessel.getId(), UUID.randomUUID()));
     }
 }

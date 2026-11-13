@@ -14,6 +14,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Objects;
@@ -101,6 +103,15 @@ public class VesselAlertInputsImpl implements VesselAlertInputs {
                 .flatMap(users::findById)
                 .map(User::getNotificationsEnabled)
                 .orElse(true);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Double> maxTemperatureSince(UUID vesselId, Instant since) {
+        LocalDateTime from = LocalDateTime.ofInstant(since, ZoneId.systemDefault());
+        return Optional.ofNullable(readings.maxSoilTemperatureSince(
+                vesselId, from,
+                AlertRuleEvaluator.MIN_VALID_TEMP_C, AlertRuleEvaluator.MAX_VALID_TEMP_C));
     }
 
     private static ReadingSnapshot toSnapshot(VesselData v) {
