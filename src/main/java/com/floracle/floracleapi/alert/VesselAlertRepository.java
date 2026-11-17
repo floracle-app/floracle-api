@@ -8,6 +8,8 @@ import java.util.UUID;
 
 public interface VesselAlertRepository extends JpaRepository<VesselAlert, UUID> {
 
+    void deleteByVesselId(UUID vesselId);
+
     List<VesselAlert> findByVesselIdAndResolvedAtIsNull(UUID vesselId);
 
     List<VesselAlert> findAllByOrderByCreatedAtDesc();
