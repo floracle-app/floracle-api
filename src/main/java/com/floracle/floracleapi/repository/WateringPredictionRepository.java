@@ -12,4 +12,5 @@ import java.util.UUID;
 public interface WateringPredictionRepository extends JpaRepository<WateringPrediction, UUID> {
     List<WateringPrediction> findByVesselIdOrderByPredictedAtDesc(UUID vesselId);
     Optional<WateringPrediction> findFirstByVesselIdOrderByPredictedAtDesc(UUID vesselId);
+    void deleteByVesselId(UUID vesselId);
 }
