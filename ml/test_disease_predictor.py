@@ -5,7 +5,14 @@ Unit tests for Floracle Plant Disease & Stress Predictor and Multimodal Diagnost
 import io
 import unittest
 from datetime import datetime, timedelta
-from PIL import Image
+
+try:
+    from PIL import Image
+    import torch
+    import torchvision
+    HAS_VISION_DEPS = True
+except ImportError:
+    HAS_VISION_DEPS = False
 
 from disease_predictor import PlantDiseasePredictor
 
@@ -58,6 +65,7 @@ class TestDiseasePredictor(unittest.TestCase):
         cond_names = [c["condition"] for c in res["probable_conditions"]]
         self.assertTrue(any("Fungal" in c or "Mildew" in c for c in cond_names))
 
+    @unittest.skipUnless(HAS_VISION_DEPS, "torch/torchvision/Pillow not installed")
     def test_leaf_vision_inference_runs_on_image_bytes(self):
         img = Image.new("RGB", (224, 224), color=(50, 140, 60))
         buf = io.BytesIO()

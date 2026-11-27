@@ -254,6 +254,8 @@ def export_supabase_telemetry(
 
             vdf = pd.DataFrame(vd_rows, columns=["val_timestamp", "soil_temp_c", "soil_moisture_raw", "soil_moisture_pct"])
             vdf["timestamp"] = pd.to_datetime(vdf["val_timestamp"])
+            for col in ("soil_temp_c", "soil_moisture_raw", "soil_moisture_pct"):
+                vdf[col] = pd.to_numeric(vdf[col], errors="coerce")
             # Sanitize DS18B20 -127C fault & impossible moisture bounds before aggregation
             vdf.loc[(vdf["soil_temp_c"] < -10.0) | (vdf["soil_temp_c"] > 60.0), "soil_temp_c"] = np.nan
             vdf.loc[(vdf["soil_moisture_pct"] < 0.0) | (vdf["soil_moisture_pct"] > 100.0), "soil_moisture_pct"] = np.nan
@@ -281,6 +283,8 @@ def export_supabase_telemetry(
                 if zd_rows:
                     zdf = pd.DataFrame(zd_rows, columns=["val_timestamp", "ambient_temp_c", "ambient_humidity", "lux"])
                     zdf["timestamp"] = pd.to_datetime(zdf["val_timestamp"])
+                    for col in ("ambient_temp_c", "ambient_humidity", "lux"):
+                        zdf[col] = pd.to_numeric(zdf[col], errors="coerce")
                     zdf.loc[(zdf["ambient_temp_c"] < -10.0) | (zdf["ambient_temp_c"] > 55.0), "ambient_temp_c"] = np.nan
                     zdf.loc[(zdf["ambient_humidity"] < 0.0) | (zdf["ambient_humidity"] > 100.0), "ambient_humidity"] = np.nan
                     zdf["hour_bucket"] = zdf["timestamp"].dt.floor("1h")

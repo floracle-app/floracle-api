@@ -160,8 +160,19 @@ class WateringPredictor:
             "hours_remaining": round(float(hours_remaining if hours_remaining is not None else 0), 1),
             "status": status,
             "tier_used": "TIER_2_REGRESSION",
-            "ml_engine": "Scikit-Learn/RandomForest" if self.sklearn_model else "Analytical-OLS"
+            "ml_engine": self._engine_label(),
         }
+
+    def _engine_label(self) -> str:
+        with self._model_lock:
+            model = self.sklearn_model
+        if model is None:
+            return "Analytical-OLS"
+        try:
+            reg_name = type(model.named_steps["regressor"]).__name__
+            return f"Scikit-Learn/{reg_name}"
+        except Exception:
+            return "Scikit-Learn"
 
     def _immediate_water_prediction(
         self,
@@ -179,7 +190,7 @@ class WateringPredictor:
             "hours_remaining": 0.0,
             "status": "NEEDS_WATER_NOW",
             "tier_used": tier_used,
-            "ml_engine": "Scikit-Learn/RandomForest" if self.sklearn_model else "Analytical-OLS",
+            "ml_engine": self._engine_label(),
         }
 
     def _cold_start_prediction(

@@ -53,7 +53,7 @@ jobs:
       - name: Run ML unit test suite
         run: |
           cd ml
-          python3 -m unittest test_predictor.py test_advisor.py test_disease_predictor.py test_retrain_pipeline.py
+          python3 -m unittest test_predictor.py test_advisor.py test_ml_pipeline.py test_disease_predictor.py test_retrain_pipeline.py
 
       - name: Commit newly promoted monthly model artifacts
         run: |
