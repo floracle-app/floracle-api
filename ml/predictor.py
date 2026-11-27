@@ -10,6 +10,7 @@ from typing import List, Dict, Any, Optional, Tuple
 import numpy as np
 import math
 import os
+import threading
 
 
 def _first_not_none(mapping: Dict[str, Any], *keys: str) -> Any:
@@ -42,21 +43,30 @@ class WateringPredictor:
     def __init__(self, baseline_temp_c: float = 21.0, baseline_humidity: float = 50.0):
         self.baseline_temp_c = baseline_temp_c
         self.baseline_humidity = baseline_humidity
+        self._model_lock = threading.RLock()
         self.sklearn_model = None
         self.cleaner = SensorDataCleaner() if HAS_SKLEARN_PIPELINE else None
         self._load_sklearn_model()
 
-    def _load_sklearn_model(self):
-        """Loads serialized Scikit-learn model artifact if present."""
+    def _load_sklearn_model(self) -> bool:
+        """Thread-safely loads serialized Scikit-learn model artifact if present."""
         if not HAS_SKLEARN_PIPELINE:
-            return
+            return False
 
         model_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "floracle_soil_model.joblib")
         if os.path.exists(model_path):
             try:
-                self.sklearn_model = joblib.load(model_path)
+                loaded = joblib.load(model_path)
+                with self._model_lock:
+                    self.sklearn_model = loaded
+                return True
             except Exception as e:
                 print(f"[WateringPredictor] Note: Could not load scikit-learn model ({e}), using analytical regression.")
+        return False
+
+    def reload_model(self) -> bool:
+        """Hot-reloads the newly retrained production model atomically without restarting the server."""
+        return self._load_sklearn_model()
 
     def predict(
         self,
@@ -322,7 +332,9 @@ class WateringPredictor:
                     "vpd": float(vpd),
                     "log_lux": float(log_lux)
                 }])
-                sklearn_hours = float(self.sklearn_model.predict(features)[0])
+                with self._model_lock:
+                    model = self.sklearn_model
+                sklearn_hours = float(model.predict(features)[0])
                 sklearn_hours = max(1.0, sklearn_hours)
 
                 # Weighted ensemble: 60% active sensor telemetry slope, 40% Scikit-Learn model

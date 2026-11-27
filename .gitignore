@@ -38,3 +38,6 @@ compose.yaml
 application-local.properties
 application-prod.properties
 .DS_Store
+ml/data/raw_leaf_images/
+ml/models_archive/
+ml/__pycache__/
