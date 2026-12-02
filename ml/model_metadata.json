@@ -1,7 +1,7 @@
 {
-  "model_version": "v2026.11.27.162956",
+  "model_version": "v2026.12.02.102118",
   "model_name": "ExtraTreesRegressor",
-  "trained_at": "2026-11-27T16:29:56.745952",
+  "trained_at": "2026-12-02T10:21:18.530034",
   "training_dataset": "kaggle_iot_soil_moisture.csv + real_sensor_telemetry.csv",
   "training_datasets": [
     "kaggle_iot_soil_moisture.csv",
