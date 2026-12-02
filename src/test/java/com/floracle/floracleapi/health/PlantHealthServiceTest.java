@@ -33,6 +33,8 @@ class PlantHealthServiceTest {
     private final ZoneRepository zones = mock(ZoneRepository.class);
     private final MutableClock clock = new MutableClock();
 
+    private static final int MAX = PlantHealthService.HEALTH_MAX_PER_USER_PER_DAY;
+
     private final UUID userId = UUID.randomUUID();
     private final UUID vesselId = UUID.randomUUID();
     private final UUID zoneId = UUID.randomUUID();
@@ -122,17 +124,17 @@ class PlantHealthServiceTest {
     // ── Daily cap ───────────────────────────────────────────────────────────────
 
     @Test
-    void sixthCallInADay_limitReachedAndNoKindwiseCalls() {
+    void oneOverTheDailyCap_limitReachedAndNoKindwiseCalls() {
         when(kindwise.remainingCredits()).thenReturn(100);
         kindwiseAnswers(200, KINDWISE_JSON);
-        for (int i = 0; i < 5; i++) service.check(userId, vesselId, photo);
+        for (int i = 0; i < MAX; i++) service.check(userId, vesselId, photo);
 
         HealthCheckException e = fails(service);
 
         assertEquals(HttpStatus.TOO_MANY_REQUESTS, e.getStatus());
         assertEquals("LIMIT_REACHED", e.getCode());
-        verify(kindwise, times(5)).healthAssessment(any());
-        verify(kindwise, times(5)).remainingCredits(); // the 6th didn't even ask for the balance
+        verify(kindwise, times(MAX)).healthAssessment(any());
+        verify(kindwise, times(MAX)).remainingCredits(); // the extra call didn't even ask for the balance
     }
 
     @Test
@@ -149,7 +151,7 @@ class PlantHealthServiceTest {
     void capResetsTheNextDay() {
         when(kindwise.remainingCredits()).thenReturn(100);
         kindwiseAnswers(200, KINDWISE_JSON);
-        for (int i = 0; i < 5; i++) service.check(userId, vesselId, photo);
+        for (int i = 0; i < MAX; i++) service.check(userId, vesselId, photo);
         assertEquals("LIMIT_REACHED", fails(service).getCode());
 
         clock.plusDays(1);
@@ -161,7 +163,7 @@ class PlantHealthServiceTest {
     void capIsPerUser() {
         when(kindwise.remainingCredits()).thenReturn(100);
         kindwiseAnswers(200, KINDWISE_JSON);
-        for (int i = 0; i < 5; i++) service.check(userId, vesselId, photo);
+        for (int i = 0; i < MAX; i++) service.check(userId, vesselId, photo);
 
         UUID other = UUID.randomUUID();
         UUID otherVessel = UUID.randomUUID();

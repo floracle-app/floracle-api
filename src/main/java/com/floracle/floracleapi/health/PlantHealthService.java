@@ -39,7 +39,7 @@ public class PlantHealthService {
     static final int HEALTH_CREDIT_RESERVE = 10;
 
     /** Successful health checks one user may run per day. Resets when the server restarts. */
-    static final int HEALTH_MAX_PER_USER_PER_DAY = 5;
+    static final int HEALTH_MAX_PER_USER_PER_DAY = 95;
 
     private final KindwiseClient kindwise;
     private final UserRepository users;
