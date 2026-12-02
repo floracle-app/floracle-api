@@ -23,7 +23,7 @@ public class AlertService {
     static final int CONFIRM_READINGS = 2;            // out of range this many readings in a row before alerting
     static final int DROP_WINDOW = 4;                 // readings looked at for a rapid moisture drop
     static final double DROP_POINTS = 25.0;           // percentage points of moisture lost across that window
-    static final Duration OFFLINE_AFTER = Duration.ofHours(6);      // no reading for this long = sensor offline
+    static final Duration OFFLINE_AFTER = Duration.ofMinutes(10);      // no reading for this long = sensor offline
     static final Duration NOTIFY_COOLDOWN = Duration.ofHours(12);   // no repeat push for the same type within this time
     static final Duration DRASTIC_TEMP_WINDOW = Duration.ofHours(4);
     static final double DRASTIC_TEMP_DROP_C = 15.0 * 5.0 / 9.0;     // 15 degrees F, in C
