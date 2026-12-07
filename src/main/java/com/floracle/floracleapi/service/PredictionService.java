@@ -32,6 +32,17 @@ public class PredictionService {
     private final VesselDataRepository vesselDataRepository;
     private final ZoneDataRepository zoneDataRepository;
     private final MlPredictionClient mlPredictionClient;
+    private final WateringEventRepository wateringEventRepository;
+
+    public PredictionService(WateringPredictionRepository predictionRepository,
+                             VesselRepository vesselRepository,
+                             PlantRepository plantRepository,
+                             VesselDataRepository vesselDataRepository,
+                             ZoneDataRepository zoneDataRepository,
+                             MlPredictionClient mlPredictionClient) {
+        this(predictionRepository, vesselRepository, plantRepository,
+                vesselDataRepository, zoneDataRepository, mlPredictionClient, null);
+    }
 
     @Autowired
     public PredictionService(WateringPredictionRepository predictionRepository,
@@ -39,13 +50,15 @@ public class PredictionService {
                              PlantRepository plantRepository,
                              VesselDataRepository vesselDataRepository,
                              ZoneDataRepository zoneDataRepository,
-                             MlPredictionClient mlPredictionClient) {
+                             MlPredictionClient mlPredictionClient,
+                             WateringEventRepository wateringEventRepository) {
         this.predictionRepository = predictionRepository;
         this.vesselRepository = vesselRepository;
         this.plantRepository = plantRepository;
         this.vesselDataRepository = vesselDataRepository;
         this.zoneDataRepository = zoneDataRepository;
         this.mlPredictionClient = mlPredictionClient;
+        this.wateringEventRepository = wateringEventRepository;
     }
 
     /**
@@ -93,8 +106,9 @@ public class PredictionService {
 
         List<VesselData> sampledVesselData = downsample(rawVesselData, MAX_VESSEL_READINGS);
         List<ZoneData> sampledZoneData = downsample(rawZoneData, MAX_ZONE_READINGS);
+        LocalDateTime lastWateredAt = findLastWateredAt(vesselId);
 
-        PredictRequest request = buildMlRequest(vesselId, vessel, plant, sampledVesselData, sampledZoneData);
+        PredictRequest request = buildMlRequest(vesselId, vessel, plant, sampledVesselData, sampledZoneData, lastWateredAt);
         Optional<PredictResponse> mlResponse = mlPredictionClient.predict(request);
 
         LocalDate predictedDate;
@@ -113,7 +127,7 @@ public class PredictionService {
             tierUsed = res.getTierUsed();
             mlEngine = res.getMlEngine();
         } else {
-            FallbackResult fallback = computeAnalyticalFallback(vessel, plant, sampledVesselData);
+            FallbackResult fallback = computeAnalyticalFallback(vessel, plant, sampledVesselData, lastWateredAt);
             predictedDate = fallback.predictedDate;
             confidenceValue = fallback.confidence;
             hoursRemaining = fallback.hoursRemaining;
@@ -143,11 +157,21 @@ public class PredictionService {
         return predictionRepository.save(prediction);
     }
 
+    private LocalDateTime findLastWateredAt(UUID vesselId) {
+        if (wateringEventRepository == null) {
+            return null;
+        }
+        List<WateringEvent> waterings = wateringEventRepository
+                .findByVesselIdAndWateredAtAfterOrderByWateredAtAsc(vesselId, LocalDateTime.now().minusDays(30));
+        return waterings.isEmpty() ? null : waterings.get(waterings.size() - 1).getWateredAt();
+    }
+
     private PredictRequest buildMlRequest(UUID vesselId,
                                           Vessel vessel,
                                           Plant plant,
                                           List<VesselData> vesselData,
-                                          List<ZoneData> zoneData) {
+                                          List<ZoneData> zoneData,
+                                          LocalDateTime lastWateredAt) {
         List<VesselReadingPayload> vPayloads = new ArrayList<>(vesselData.size());
         for (VesselData vd : vesselData) {
             vPayloads.add(VesselReadingPayload.builder()
@@ -184,6 +208,7 @@ public class PredictionService {
                 .plantInfo(plantPayload)
                 .vesselInfo(vesselPayload)
                 .zoneReadings(zPayloads)
+                .lastWateredAt(lastWateredAt != null ? lastWateredAt.toString() : null)
                 .build();
     }
 
@@ -202,11 +227,26 @@ public class PredictionService {
         return sampled;
     }
 
-    private FallbackResult computeAnalyticalFallback(Vessel vessel, Plant plant, List<VesselData> readings) {
+    private FallbackResult computeAnalyticalFallback(Vessel vessel,
+                                                     Plant plant,
+                                                     List<VesselData> readings,
+                                                     LocalDateTime lastWateredAt) {
         int moistureMin = (plant != null && plant.getMoistureMin() != null) ? plant.getMoistureMin() : 25;
         int benchmarkDays = (plant != null && plant.getWateringBenchmarkDays() != null)
                 ? plant.getWateringBenchmarkDays() : 7;
         int potSize = (vessel.getVesselSize() != null && vessel.getVesselSize() > 0) ? vessel.getVesselSize() : 8;
+
+        boolean manualWateringNewer = lastWateredAt != null && (readings.isEmpty()
+                || lastWateredAt.isAfter(readings.get(readings.size() - 1).getValTimestamp()));
+        if (manualWateringNewer) {
+            double potFactor = Math.pow(Math.max(3.0, potSize) / 8.0, 0.35);
+            double cycleHours = Math.max(24.0, benchmarkDays * potFactor * 24.0);
+            double elapsedHours = Math.max(0.0, Duration.between(lastWateredAt, LocalDateTime.now()).toMinutes() / 60.0);
+            double hoursRemaining = Math.max(0.0, Math.round((cycleHours - elapsedHours) * 10.0) / 10.0);
+            LocalDate date = LocalDateTime.now().plusMinutes(Math.round(hoursRemaining * 60.0)).toLocalDate();
+            String status = hoursRemaining <= 0.0 ? "NEEDS_WATER_NOW" : (hoursRemaining <= 24.0 ? "WATER_SOON" : "OPTIMAL");
+            return new FallbackResult(date, 0.72, hoursRemaining, status, "TIER_1_COLD_START");
+        }
 
         if (!readings.isEmpty() && readings.get(readings.size() - 1).getMoisturePercent() <= moistureMin) {
             String tier = readings.size() >= 3 ? "TIER_2_REGRESSION" : "TIER_1_COLD_START";

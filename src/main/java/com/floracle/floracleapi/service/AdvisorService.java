@@ -76,15 +76,21 @@ public class AdvisorService {
         VesselData latestV = rawVessel.isEmpty() ? null : rawVessel.get(rawVessel.size() - 1);
         ZoneData latestZ = rawZone.isEmpty() ? null : rawZone.get(rawZone.size() - 1);
 
-        // Sanitize DS18B20 -127C fault when building diagnostic temperature summary
+        // Sanitize DS18B20 -127C / 85C probe glitches and out-of-bounds readings before disease ML inference
         Double safeSoilTemp = (latestV != null && latestV.getSoilTemperature() > -10.0 && latestV.getSoilTemperature() < 60.0)
                 ? latestV.getSoilTemperature()
                 : null;
-        double ambTemp = latestZ != null ? latestZ.getAmbientTemperature()
-                : (safeSoilTemp != null ? safeSoilTemp + 1.2 : 22.0);
-        double humidity = latestZ != null ? latestZ.getAmbientHumidity() : 50.0;
-        double lux = latestZ != null ? latestZ.getLux() : 3000.0;
-        double moisture = latestV != null ? latestV.getMoisturePercent() : 50.0;
+        Double zoneTemp = (latestZ != null && latestZ.getAmbientTemperature() >= -40.0 && latestZ.getAmbientTemperature() <= 80.0)
+                ? latestZ.getAmbientTemperature()
+                : null;
+        double ambTemp = zoneTemp != null ? zoneTemp : (safeSoilTemp != null ? safeSoilTemp + 1.2 : 22.0);
+        double humidity = (latestZ != null && latestZ.getAmbientHumidity() >= 0.0 && latestZ.getAmbientHumidity() <= 100.0)
+                ? latestZ.getAmbientHumidity()
+                : 50.0;
+        double lux = (latestZ != null && latestZ.getLux() >= 0.0) ? latestZ.getLux() : 3000.0;
+        double moisture = (latestV != null && latestV.getMoisturePercent() >= 0 && latestV.getMoisturePercent() <= 100)
+                ? latestV.getMoisturePercent()
+                : 50.0;
 
         Map<String, Object> sensorSummary = new LinkedHashMap<>();
         sensorSummary.put("moisture", moisture);

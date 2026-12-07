@@ -175,6 +175,51 @@ class TestWateringPredictor(unittest.TestCase):
         self.assertEqual(result["hours_remaining"], 0.0)
         self.assertEqual(result["predicted_date"], str(now.date()))
 
+    def test_manual_watering_log_overrides_older_dry_reading(self):
+        """Marking a pot watered after its latest dry reading resets the countdown."""
+        now = datetime.now()
+        old_dry_readings = [
+            {"recorded_at": (now - timedelta(hours=3)).isoformat(), "soil_moisture": 15}
+        ]
+        result = self.predictor.predict(
+            vessel_id=self.vessel_id,
+            vessel_readings=old_dry_readings,
+            plant_info=self.plant_info,
+            vessel_info=self.vessel_info,
+            last_watered_at=(now - timedelta(minutes=2)).isoformat(),
+        )
+        self.assertEqual(result["status"], "OPTIMAL")
+        self.assertGreater(result["hours_remaining"], 140.0)
+        self.assertEqual(result["ml_engine"], "Botanical-WateringLog")
+
+    def test_unpaired_vessel_counts_down_from_last_watered_at(self):
+        """An unpaired pot watered 6.5 days ago with a 7-day benchmark warns WATER_SOON."""
+        now = datetime.now()
+        result = self.predictor.predict(
+            vessel_id=self.vessel_id,
+            vessel_readings=[],
+            plant_info=self.plant_info,
+            vessel_info=self.vessel_info,
+            last_watered_at=(now - timedelta(days=6, hours=12)).isoformat(),
+        )
+        self.assertEqual(result["status"], "WATER_SOON")
+        self.assertLessEqual(result["hours_remaining"], 24.0)
+
+    def test_newer_dry_sensor_reading_overrides_older_watering_log(self):
+        """Once a newer dry sensor reading arrives after manual watering, live telemetry wins."""
+        now = datetime.now()
+        result = self.predictor.predict(
+            vessel_id=self.vessel_id,
+            vessel_readings=[
+                {"recorded_at": (now - timedelta(minutes=5)).isoformat(), "soil_moisture": 15}
+            ],
+            plant_info=self.plant_info,
+            vessel_info=self.vessel_info,
+            last_watered_at=(now - timedelta(days=5)).isoformat(),
+        )
+        self.assertEqual(result["status"], "NEEDS_WATER_NOW")
+        self.assertEqual(result["hours_remaining"], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

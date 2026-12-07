@@ -5,6 +5,8 @@ import com.floracle.floracleapi.exception.ResourceNotFound;
 import com.floracle.floracleapi.model.WateringEvent;
 import com.floracle.floracleapi.repository.VesselRepository;
 import com.floracle.floracleapi.repository.WateringEventRepository;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,21 +15,37 @@ import java.util.List;
 import java.util.UUID;
 
 @Service
+@Slf4j
 public class WateringEventService {
 
     private final WateringEventRepository events;
     private final VesselRepository vessels;
+    private final PredictionService predictionService;
 
     public WateringEventService(WateringEventRepository events, VesselRepository vessels) {
-        this.events = events;
-        this.vessels = vessels;
+        this(events, vessels, null);
     }
 
-    /** Records that the plant was watered just now. */
+    @Autowired
+    public WateringEventService(WateringEventRepository events, VesselRepository vessels,
+                                PredictionService predictionService) {
+        this.events = events;
+        this.vessels = vessels;
+        this.predictionService = predictionService;
+    }
+
+    /** Records that the plant was watered just now and refreshes its watering forecast. */
     @Transactional
     public WateringEventDto log(UUID vesselId) {
         requireVessel(vesselId);
         WateringEvent saved = events.save(WateringEvent.builder().vesselId(vesselId).build());
+        if (predictionService != null) {
+            try {
+                predictionService.generateAndSavePrediction(vesselId);
+            } catch (Exception e) {
+                log.warn("Could not refresh watering prediction after watering log for {}: {}", vesselId, e.getMessage());
+            }
+        }
         return toDto(saved);
     }
 

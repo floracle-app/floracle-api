@@ -159,6 +159,9 @@ public class MlPredictionClient {
 
         @JsonProperty("zone_readings")
         private List<ZoneReadingPayload> zoneReadings;
+
+        @JsonProperty("last_watered_at")
+        private String lastWateredAt;
     }
 
     @Data

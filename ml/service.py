@@ -142,6 +142,7 @@ class PredictionRequestHandler(BaseHTTPRequestHandler):
                     plant_info=payload.get("plant_info", {}),
                     vessel_info=payload.get("vessel_info", {}),
                     zone_readings=payload.get("zone_readings", []),
+                    last_watered_at=payload.get("last_watered_at"),
                 )
                 self._send_json(200, result)
             except Exception as e:

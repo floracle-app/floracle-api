@@ -182,5 +182,46 @@ class VesselDataServiceTest {
         assertEquals(0.88, status.getWateringPrediction().getConfidence());
         assertEquals("OPTIMAL", status.getWateringPrediction().getStatus());
     }
+
+    @Test
+    void getVesselCareStatus_DisconnectedSoilTempProbe_FallsBackToZoneAmbientTemp() {
+        Vessel vessel = Vessel.builder().id(vesselId).plantId(plantId).zoneId(zoneId).vesselLabel("Monster-a").build();
+        Plant plant = Plant.builder()
+                .id(plantId)
+                .commonName("Monstera")
+                .moistureMin(25)
+                .moistureMax(70)
+                .tempMin(15)
+                .tempMax(30)
+                .build();
+
+        VesselData disconnectedProbeData = VesselData.builder()
+                .vesselId(vesselId)
+                .valTimestamp(LocalDateTime.now())
+                .moisturePercent(55)
+                .soilTemperature(-127.0) // DS18B20 disconnected fault
+                .build();
+
+        com.floracle.floracleapi.model.ZoneData healthyZone = com.floracle.floracleapi.model.ZoneData.builder()
+                .zoneId(zoneId)
+                .valTimestamp(LocalDateTime.now())
+                .ambientTemperature(24.0)
+                .ambientHumidity(50.0)
+                .lux(3000.0)
+                .build();
+
+        when(vesselRepository.findById(vesselId)).thenReturn(Optional.of(vessel));
+        when(plantRepository.findById(plantId)).thenReturn(Optional.of(plant));
+        when(vesselDataRepository.findFirstByVesselIdOrderByValTimestampDesc(vesselId))
+                .thenReturn(Optional.of(disconnectedProbeData));
+        when(zoneDataRepository.findFirstByZoneIdOrderByValTimestampDesc(zoneId))
+                .thenReturn(Optional.of(healthyZone));
+
+        VesselCareStatusDto status = vesselDataService.getVesselCareStatus(vesselId);
+
+        assertEquals("OPTIMAL", status.getOverallStatus());
+        assertEquals("IDEAL", status.getTemperature().getStatus());
+        assertEquals(24.0, status.getTemperature().getCurrent().doubleValue(), 0.01);
+    }
 }
 

@@ -59,4 +59,18 @@ class WateringEventServiceTest {
         verify(events).findByVesselIdAndWateredAtAfterOrderByWateredAtAsc(eq(id), since.capture());
         assertTrue(since.getValue().isBefore(LocalDateTime.now().minusHours(23)));
     }
+
+    @Test
+    void logRefreshesWateringPredictionWhenPredictionServiceProvided() {
+        UUID id = UUID.randomUUID();
+        PredictionService predictionService = mock(PredictionService.class);
+        WateringEventService integratedService = new WateringEventService(events, vessels, predictionService);
+
+        when(vessels.findById(id)).thenReturn(Optional.of(mock(Vessel.class)));
+        when(events.save(any(WateringEvent.class))).thenAnswer(i -> i.getArgument(0));
+
+        integratedService.log(id);
+
+        verify(predictionService).generateAndSavePrediction(id);
+    }
 }

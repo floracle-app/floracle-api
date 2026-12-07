@@ -13,6 +13,24 @@ import os
 import threading
 
 
+def _parse_datetime(dt_raw: Any) -> Optional[datetime]:
+    """Parses an ISO string or datetime into naive UTC datetime."""
+    if dt_raw is None:
+        return None
+    if isinstance(dt_raw, datetime):
+        dt = dt_raw
+    elif isinstance(dt_raw, str):
+        try:
+            dt = datetime.fromisoformat(dt_raw.replace("Z", "+00:00"))
+        except Exception:
+            return None
+    else:
+        return None
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt
+
+
 def _first_not_none(mapping: Dict[str, Any], *keys: str) -> Any:
     """Return the first value whose key is present and not None (preserving 0 / 0.0)."""
     for key in keys:
@@ -75,6 +93,7 @@ class WateringPredictor:
         plant_info: Dict[str, Any],
         vessel_info: Dict[str, Any],
         zone_readings: Optional[List[Dict[str, Any]]] = None,
+        last_watered_at: Optional[Any] = None,
     ) -> Dict[str, Any]:
         """
         Executes prediction for a specific vessel.
@@ -103,6 +122,20 @@ class WateringPredictor:
         env_multiplier = self._calc_env_multiplier(avg_temp, avg_humidity, avg_lux)
 
         now = datetime.now()
+        watered_dt = _parse_datetime(last_watered_at)
+
+        # If a user manually logged watering more recently than the newest sensor packet
+        # (or has an unpaired plant with logged waterings), base the forecast on that log
+        # until fresher post-watering telemetry arrives.
+        if watered_dt is not None and (not clean_readings or watered_dt > clean_readings[-1][0]):
+            return self._post_watering_prediction(
+                vessel_id=vessel_id,
+                benchmark_days=benchmark_days,
+                pot_size=pot_size,
+                env_multiplier=env_multiplier,
+                watered_dt=watered_dt,
+                now=now,
+            )
 
         # Check immediate need first so dry pots with sparse/short telemetry don't say OPTIMAL
         if clean_readings and clean_readings[-1][1] <= moisture_min:
@@ -193,6 +226,39 @@ class WateringPredictor:
             "ml_engine": self._engine_label(),
         }
 
+    def _post_watering_prediction(
+        self,
+        vessel_id: str,
+        benchmark_days: int,
+        pot_size: int,
+        env_multiplier: float,
+        watered_dt: datetime,
+        now: datetime,
+    ) -> Dict[str, Any]:
+        """Tier 1 post-watering countdown when a manual watering log is newer than sensor data."""
+        pot_factor = math.pow(max(3.0, float(pot_size)) / 8.0, 0.35)
+        cycle_hours = max(24.0, float(benchmark_days) * pot_factor / env_multiplier * 24.0)
+        elapsed_hours = max(0.0, (now - watered_dt).total_seconds() / 3600.0)
+        hours_remaining = max(0.0, round(cycle_hours - elapsed_hours, 1))
+        predicted_date = (now + timedelta(hours=hours_remaining)).date()
+        if hours_remaining <= 0:
+            status = "NEEDS_WATER_NOW"
+        elif hours_remaining <= 24:
+            status = "WATER_SOON"
+        else:
+            status = "OPTIMAL"
+        return {
+            "vessel_id": vessel_id,
+            "prediction_type_id": self.DEFAULT_PREDICTION_TYPE_ID,
+            "predicted_date": str(predicted_date),
+            "predicted_at": now.isoformat(),
+            "confidence": 0.7200,
+            "hours_remaining": hours_remaining,
+            "status": status,
+            "tier_used": "TIER_1_COLD_START",
+            "ml_engine": "Botanical-WateringLog",
+        }
+
     def _cold_start_prediction(
         self,
         vessel_id: str,
@@ -228,19 +294,9 @@ class WateringPredictor:
             if dt_raw is None or moist_raw is None:
                 continue
 
-            if isinstance(dt_raw, str):
-                try:
-                    dt = datetime.fromisoformat(dt_raw.replace("Z", "+00:00"))
-                except Exception:
-                    continue
-            elif isinstance(dt_raw, datetime):
-                dt = dt_raw
-            else:
+            dt = _parse_datetime(dt_raw)
+            if dt is None:
                 continue
-
-            # Normalize aware timestamps to naive UTC so mixed formats compare cleanly
-            if dt.tzinfo is not None:
-                dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
 
             try:
                 moist = float(moist_raw)
