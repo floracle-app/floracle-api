@@ -35,6 +35,9 @@ public class User {
     @Builder.Default
     @ColumnDefault("true")
     private Boolean notificationsEnabled =true;
+    @Builder.Default
+    @ColumnDefault("'only_problems'")
+    private String nudgeTime = "only_problems";
     private String expoPushToken;
     @Builder.Default
     @ColumnDefault("180")
