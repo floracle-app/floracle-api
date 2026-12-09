@@ -108,12 +108,16 @@ public class SupabaseAuthService {
         return "";
     }
 
+    // Public publishable API key for Floracle's Supabase project (overridable via SUPABASE_ANON_KEY).
+    static final String DEFAULT_PUBLISHABLE_KEY = "sb_publishable_wPaGkXe8FgjJ9vR_TMlddg_F2Gr--k4";
+
     static String resolveAnonKey(String configuredAnonKey) {
         if (configuredAnonKey != null && !configuredAnonKey.isBlank()) return configuredAnonKey;
         String envKey = System.getenv("SUPABASE_ANON_KEY");
         if (envKey != null && !envKey.isBlank()) return envKey;
         String publicKey = System.getenv("EXPO_PUBLIC_SUPABASE_ANON_KEY");
-        return publicKey == null ? "" : publicKey;
+        if (publicKey != null && !publicKey.isBlank()) return publicKey;
+        return DEFAULT_PUBLISHABLE_KEY;
     }
 
     private static String text(JsonNode node, String field) {
