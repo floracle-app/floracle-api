@@ -1,0 +1,100 @@
+{
+  "trained_at": "2026-11-27T16:28:02.749771",
+  "stress_classifier": {
+    "dataset": "ziya07/plant-health-data (kaggle_plant_health_telemetry.csv)",
+    "sample_count": 1200,
+    "features": [
+      "soil_moisture_pct",
+      "ambient_temp_c",
+      "soil_temp_c",
+      "ambient_humidity",
+      "vpd",
+      "log_lux",
+      "temp_diff_c"
+    ],
+    "classes": [
+      "Healthy",
+      "High Stress",
+      "Moderate Stress"
+    ],
+    "model_name": "RandomForestClassifier",
+    "metrics": {
+      "cv_accuracy": 0.8792,
+      "test_accuracy": 0.8542,
+      "weighted_f1": 0.8536
+    },
+    "benchmarks": {
+      "RandomForestClassifier": {
+        "cv_accuracy": 0.8792,
+        "test_accuracy": 0.8542,
+        "weighted_f1": 0.8536
+      },
+      "ExtraTreesClassifier": {
+        "cv_accuracy": 0.849,
+        "test_accuracy": 0.7958,
+        "weighted_f1": 0.7981
+      },
+      "GradientBoostingClassifier": {
+        "cv_accuracy": 0.8635,
+        "test_accuracy": 0.85,
+        "weighted_f1": 0.85
+      }
+    },
+    "artifact": "floracle_stress_model.joblib"
+  },
+  "disease_risk_classifier": {
+    "dataset": "turakut/plant-disease-classification (kaggle_plant_disease_risk.csv)",
+    "sample_count": 10000,
+    "features": [
+      "ambient_temp_c",
+      "ambient_humidity",
+      "soil_moisture_pct",
+      "vpd"
+    ],
+    "classes": {
+      "0": "Low Pathogen Risk",
+      "1": "Elevated Disease Risk"
+    },
+    "model_name": "RandomForestClassifier",
+    "metrics": {
+      "cv_roc_auc": 0.7354,
+      "test_roc_auc": 0.7575,
+      "test_accuracy": 0.717,
+      "weighted_f1": 0.7341
+    },
+    "benchmarks": {
+      "GradientBoostingClassifier": {
+        "cv_roc_auc": 0.7342,
+        "test_roc_auc": 0.7586,
+        "test_accuracy": 0.7965,
+        "weighted_f1": 0.7587
+      },
+      "RandomForestClassifier": {
+        "cv_roc_auc": 0.7354,
+        "test_roc_auc": 0.7575,
+        "test_accuracy": 0.717,
+        "weighted_f1": 0.7341
+      }
+    },
+    "artifact": "floracle_disease_risk_model.joblib"
+  },
+  "leaf_vision_classifier": {
+    "dataset": "gauravsaklani00/indoor-plant-leaf-health-dataset + tarieretimitimi/houseplant-health-classification-dataset",
+    "backbone": "MobileNetV3-Small (1024-d visual embeddings)",
+    "classifier_head": "StandardScaler + LogisticRegression(C=0.5, class_weight='balanced')",
+    "sample_count": 1005,
+    "healthy_count": 630,
+    "unhealthy_count": 375,
+    "classes": {
+      "0": "Healthy Leaf",
+      "1": "Unhealthy / Diseased Leaf"
+    },
+    "metrics": {
+      "cv_accuracy": 0.9863,
+      "cv_roc_auc": 0.9998,
+      "test_accuracy": 0.9851,
+      "test_roc_auc": 0.9965
+    },
+    "artifact": "floracle_leaf_health_model.joblib"
+  }
+}

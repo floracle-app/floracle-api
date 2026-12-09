@@ -10,6 +10,25 @@ from typing import List, Dict, Any, Optional, Tuple
 import numpy as np
 import math
 import os
+import threading
+
+
+def _parse_datetime(dt_raw: Any) -> Optional[datetime]:
+    """Parses an ISO string or datetime into naive UTC datetime."""
+    if dt_raw is None:
+        return None
+    if isinstance(dt_raw, datetime):
+        dt = dt_raw
+    elif isinstance(dt_raw, str):
+        try:
+            dt = datetime.fromisoformat(dt_raw.replace("Z", "+00:00"))
+        except Exception:
+            return None
+    else:
+        return None
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt
 
 
 def _first_not_none(mapping: Dict[str, Any], *keys: str) -> Any:
@@ -42,21 +61,30 @@ class WateringPredictor:
     def __init__(self, baseline_temp_c: float = 21.0, baseline_humidity: float = 50.0):
         self.baseline_temp_c = baseline_temp_c
         self.baseline_humidity = baseline_humidity
+        self._model_lock = threading.RLock()
         self.sklearn_model = None
         self.cleaner = SensorDataCleaner() if HAS_SKLEARN_PIPELINE else None
         self._load_sklearn_model()
 
-    def _load_sklearn_model(self):
-        """Loads serialized Scikit-learn model artifact if present."""
+    def _load_sklearn_model(self) -> bool:
+        """Thread-safely loads serialized Scikit-learn model artifact if present."""
         if not HAS_SKLEARN_PIPELINE:
-            return
+            return False
 
         model_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "floracle_soil_model.joblib")
         if os.path.exists(model_path):
             try:
-                self.sklearn_model = joblib.load(model_path)
+                loaded = joblib.load(model_path)
+                with self._model_lock:
+                    self.sklearn_model = loaded
+                return True
             except Exception as e:
                 print(f"[WateringPredictor] Note: Could not load scikit-learn model ({e}), using analytical regression.")
+        return False
+
+    def reload_model(self) -> bool:
+        """Hot-reloads the newly retrained production model atomically without restarting the server."""
+        return self._load_sklearn_model()
 
     def predict(
         self,
@@ -65,6 +93,7 @@ class WateringPredictor:
         plant_info: Dict[str, Any],
         vessel_info: Dict[str, Any],
         zone_readings: Optional[List[Dict[str, Any]]] = None,
+        last_watered_at: Optional[Any] = None,
     ) -> Dict[str, Any]:
         """
         Executes prediction for a specific vessel.
@@ -93,6 +122,20 @@ class WateringPredictor:
         env_multiplier = self._calc_env_multiplier(avg_temp, avg_humidity, avg_lux)
 
         now = datetime.now()
+        watered_dt = _parse_datetime(last_watered_at)
+
+        # If a user manually logged watering more recently than the newest sensor packet
+        # (or has an unpaired plant with logged waterings), base the forecast on that log
+        # until fresher post-watering telemetry arrives.
+        if watered_dt is not None and (not clean_readings or watered_dt > clean_readings[-1][0]):
+            return self._post_watering_prediction(
+                vessel_id=vessel_id,
+                benchmark_days=benchmark_days,
+                pot_size=pot_size,
+                env_multiplier=env_multiplier,
+                watered_dt=watered_dt,
+                now=now,
+            )
 
         # Check immediate need first so dry pots with sparse/short telemetry don't say OPTIMAL
         if clean_readings and clean_readings[-1][1] <= moisture_min:
@@ -150,8 +193,19 @@ class WateringPredictor:
             "hours_remaining": round(float(hours_remaining if hours_remaining is not None else 0), 1),
             "status": status,
             "tier_used": "TIER_2_REGRESSION",
-            "ml_engine": "Scikit-Learn/RandomForest" if self.sklearn_model else "Analytical-OLS"
+            "ml_engine": self._engine_label(),
         }
+
+    def _engine_label(self) -> str:
+        with self._model_lock:
+            model = self.sklearn_model
+        if model is None:
+            return "Analytical-OLS"
+        try:
+            reg_name = type(model.named_steps["regressor"]).__name__
+            return f"Scikit-Learn/{reg_name}"
+        except Exception:
+            return "Scikit-Learn"
 
     def _immediate_water_prediction(
         self,
@@ -169,7 +223,40 @@ class WateringPredictor:
             "hours_remaining": 0.0,
             "status": "NEEDS_WATER_NOW",
             "tier_used": tier_used,
-            "ml_engine": "Scikit-Learn/RandomForest" if self.sklearn_model else "Analytical-OLS",
+            "ml_engine": self._engine_label(),
+        }
+
+    def _post_watering_prediction(
+        self,
+        vessel_id: str,
+        benchmark_days: int,
+        pot_size: int,
+        env_multiplier: float,
+        watered_dt: datetime,
+        now: datetime,
+    ) -> Dict[str, Any]:
+        """Tier 1 post-watering countdown when a manual watering log is newer than sensor data."""
+        pot_factor = math.pow(max(3.0, float(pot_size)) / 8.0, 0.35)
+        cycle_hours = max(24.0, float(benchmark_days) * pot_factor / env_multiplier * 24.0)
+        elapsed_hours = max(0.0, (now - watered_dt).total_seconds() / 3600.0)
+        hours_remaining = max(0.0, round(cycle_hours - elapsed_hours, 1))
+        predicted_date = (now + timedelta(hours=hours_remaining)).date()
+        if hours_remaining <= 0:
+            status = "NEEDS_WATER_NOW"
+        elif hours_remaining <= 24:
+            status = "WATER_SOON"
+        else:
+            status = "OPTIMAL"
+        return {
+            "vessel_id": vessel_id,
+            "prediction_type_id": self.DEFAULT_PREDICTION_TYPE_ID,
+            "predicted_date": str(predicted_date),
+            "predicted_at": now.isoformat(),
+            "confidence": 0.7200,
+            "hours_remaining": hours_remaining,
+            "status": status,
+            "tier_used": "TIER_1_COLD_START",
+            "ml_engine": "Botanical-WateringLog",
         }
 
     def _cold_start_prediction(
@@ -207,19 +294,9 @@ class WateringPredictor:
             if dt_raw is None or moist_raw is None:
                 continue
 
-            if isinstance(dt_raw, str):
-                try:
-                    dt = datetime.fromisoformat(dt_raw.replace("Z", "+00:00"))
-                except Exception:
-                    continue
-            elif isinstance(dt_raw, datetime):
-                dt = dt_raw
-            else:
+            dt = _parse_datetime(dt_raw)
+            if dt is None:
                 continue
-
-            # Normalize aware timestamps to naive UTC so mixed formats compare cleanly
-            if dt.tzinfo is not None:
-                dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
 
             try:
                 moist = float(moist_raw)
@@ -322,7 +399,9 @@ class WateringPredictor:
                     "vpd": float(vpd),
                     "log_lux": float(log_lux)
                 }])
-                sklearn_hours = float(self.sklearn_model.predict(features)[0])
+                with self._model_lock:
+                    model = self.sklearn_model
+                sklearn_hours = float(model.predict(features)[0])
                 sklearn_hours = max(1.0, sklearn_hours)
 
                 # Weighted ensemble: 60% active sensor telemetry slope, 40% Scikit-Learn model

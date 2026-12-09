@@ -37,7 +37,7 @@ class UserNotificationControllerTest {
         when(users.findById(id)).thenReturn(Optional.of(
                 User.builder().id(id).notificationsEnabled(true).build()));
 
-        controller.set(id, new UserNotificationController.NotificationSetting(false));
+        controller.set(id, new UserNotificationController.NotificationSetting(false, null));
 
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
         verify(users).save(saved.capture());

@@ -6,20 +6,44 @@ import com.floracle.floracleapi.model.Zone;
 import com.floracle.floracleapi.repository.UserRepository;
 import com.floracle.floracleapi.repository.VesselRepository;
 import com.floracle.floracleapi.repository.ZoneRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
-/** Sends a push to a vessel's owner when new alerts open, if they have notifications on. */
+/**
+ * Sends a push to a vessel's owner when new alerts open, if they have notifications on.
+ * Users who chose Morning or Evening have their alerts held and sent once, in that hour.
+ * Held alerts live in memory, so restarting the API drops them (the alerts stay in the app).
+ */
 @Service
 public class AlertPushNotifier {
+
+    private static final Logger log = LoggerFactory.getLogger(AlertPushNotifier.class);
 
     private final VesselRepository vessels;
     private final ZoneRepository zones;
     private final UserRepository users;
     private final PushGateway gateway;
+
+    @Value("${floracle.alerts.timezone:America/New_York}")
+    private String timezone = "America/New_York";
+    @Value("${floracle.alerts.morning-hour:8}")
+    private int morningHour = 8;
+    @Value("${floracle.alerts.evening-hour:18}")
+    private int eveningHour = 18;
+
+    private final Map<UUID, List<String>> held = new ConcurrentHashMap<>();
 
     public AlertPushNotifier(VesselRepository vessels, ZoneRepository zones,
                              UserRepository users, PushGateway gateway) {
@@ -47,9 +71,56 @@ public class AlertPushNotifier {
         if (token == null || token.isBlank()) {
             return;
         }
-        String body = messages.size() == 1
+        Integer hour = windowHour(owner);
+        if (hour != null && !inWindow(hour)) {
+            held.computeIfAbsent(owner.getId(), k -> new CopyOnWriteArrayList<>()).addAll(messages);
+            log.info("Holding {} alert(s) for user {} until hour {}", messages.size(), owner.getId(), hour);
+            return;
+        }
+        gateway.send(token, "Floracle alert", bodyFor(messages));
+    }
+
+    /** Sends the held alerts of users whose chosen hour has come (or who now want them right away). */
+    @Scheduled(
+            fixedDelayString = "${floracle.alerts.digest-interval-ms:300000}",
+            initialDelayString = "${floracle.alerts.digest-initial-delay-ms:60000}")
+    public void flushHeld() {
+        for (UUID userId : List.copyOf(held.keySet())) {
+            User user = users.findById(userId).orElse(null);
+            if (user == null || Boolean.FALSE.equals(user.getNotificationsEnabled())) {
+                held.remove(userId);
+                continue;
+            }
+            Integer hour = windowHour(user);
+            if (hour != null && !inWindow(hour)) {
+                continue;
+            }
+            List<String> messages = held.remove(userId);
+            String token = user.getExpoPushToken();
+            if (messages == null || messages.isEmpty() || token == null || token.isBlank()) {
+                continue;
+            }
+            List<String> unique = messages.stream().distinct().toList();
+            gateway.send(token, "Floracle alerts", bodyFor(unique));
+            log.info("Sent held alerts ({}) to user {}", unique.size(), userId);
+        }
+    }
+
+    /** The hour a user wants their alerts in, or null to send right away. */
+    private Integer windowHour(User user) {
+        String nudge = user.getNudgeTime();
+        if ("morning".equals(nudge)) return morningHour;
+        if ("evening".equals(nudge)) return eveningHour;
+        return null;
+    }
+
+    private boolean inWindow(int hour) {
+        return ZonedDateTime.now(ZoneId.of(timezone)).getHour() == hour;
+    }
+
+    private static String bodyFor(List<String> messages) {
+        return messages.size() == 1
                 ? messages.get(0)
                 : messages.size() + " new alerts for your plants";
-        gateway.send(token, "Floracle alert", body);
     }
 }

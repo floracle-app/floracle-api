@@ -1,9 +1,8 @@
 """
-Floracle AI Plant Health Advisor
-Synthesizes user physical observations (e.g., yellow leaves, drafty window)
-with real-time IoT sensor telemetry and botanical thresholds to generate
-actionable care diagnostics.
-Supports Google Gemini (Free Tier via Gemini 1.5 Flash), OpenAI, and an offline botanical fallback.
+Floracle AI Plant Health Advisor & Disease Synthesizer
+Synthesizes Kaggle-trained plant stress & disease risk ML models, active time-series
+sensor reaction patterns, optional leaf photos (MobileNetV3-Small), user physical
+observations, and optional Gemini/OpenAI LLM advice into structured diagnostics.
 """
 
 import os
@@ -11,15 +10,40 @@ import json
 import urllib.request
 import urllib.error
 from datetime import datetime
+from typing import Optional, List, Dict, Any
+
+try:
+    from disease_predictor import PlantDiseasePredictor
+    HAS_DISEASE_PREDICTOR = True
+except ImportError:
+    HAS_DISEASE_PREDICTOR = False
+
 
 class PlantHealthAdvisor:
     def __init__(self):
         self.gemini_key = os.environ.get("GEMINI_API_KEY")
         self.openai_key = os.environ.get("OPENAI_API_KEY")
+        self.disease_predictor = PlantDiseasePredictor() if HAS_DISEASE_PREDICTOR else None
 
-    def diagnose(self, plant_name, user_observation, sensor_summary, plant_limits=None):
+    def reload_models(self):
+        if self.disease_predictor is not None:
+            return self.disease_predictor.reload_models()
+        return {}
+
+    def diagnose(
+        self,
+        plant_name: str,
+        user_observation: str,
+        sensor_summary: Dict[str, Any],
+        plant_limits: Optional[Dict[str, Any]] = None,
+        vessel_readings: Optional[List[Dict[str, Any]]] = None,
+        image_bytes: Optional[bytes] = None,
+        image_base64: Optional[str] = None,
+    ) -> Dict[str, Any]:
         """
-        Diagnoses plant health issues using Gemini (Free Tier), OpenAI, or botanical fallback.
+        Diagnoses plant health issues and potential diseases by combining:
+          1. Kaggle-trained ML stress + pathogen risk + leaf vision models
+          2. Gemini / OpenAI LLM or offline deterministic botanical diagnostic matrix
         """
         limits = plant_limits or {
             "moisture_min": 25,
@@ -29,29 +53,58 @@ class PlantHealthAdvisor:
             "humidity_min": 40.0
         }
 
-        # 1. Primary Free LLM: Google Gemini 1.5 Flash
+        ml_assessment = None
+        if self.disease_predictor is not None:
+            try:
+                ml_assessment = self.disease_predictor.predict_disease_and_stress(
+                    plant_name=plant_name,
+                    sensor_summary=sensor_summary,
+                    plant_limits=limits,
+                    user_observation=user_observation,
+                    vessel_readings=vessel_readings,
+                    image_bytes=image_bytes,
+                    image_base64=image_base64,
+                )
+            except Exception as e:
+                print(f"[Advisor] Disease ML evaluation fallback: {e}")
+
+        # 1. Primary LLM (Gemini)
+        result = None
         if self.gemini_key:
             try:
-                return self._call_gemini(plant_name, user_observation, sensor_summary, limits)
+                result = self._call_gemini(plant_name, user_observation, sensor_summary, limits, ml_assessment)
             except Exception as e:
-                print(f"[Advisor] Gemini call failed, falling back to botanical matrix: {e}")
+                print(f"[Advisor] Gemini call failed, falling back: {e}")
 
-        # 2. Secondary LLM: OpenAI
-        if self.openai_key:
+        # 2. Secondary LLM (OpenAI)
+        if result is None and self.openai_key:
             try:
-                return self._call_openai(plant_name, user_observation, sensor_summary, limits)
+                result = self._call_openai(plant_name, user_observation, sensor_summary, limits, ml_assessment)
             except Exception as e:
-                print(f"[Advisor] OpenAI call failed, falling back to botanical matrix: {e}")
+                print(f"[Advisor] OpenAI call failed, falling back: {e}")
 
-        # 3. Deterministic botanical synthesis fallback (guaranteed offline reliability)
-        return self._botanical_diagnostic_matrix(plant_name, user_observation, sensor_summary, limits)
+        # 3. Deterministic Botanical Matrix + Kaggle Disease ML
+        if result is None:
+            result = self._botanical_diagnostic_matrix(plant_name, user_observation, sensor_summary, limits, ml_assessment)
 
-    def _call_gemini(self, plant_name, observation, telemetry, limits):
-        """
-        Queries Google Gemini 1.5 Flash (Free tier) with structured JSON generation.
-        """
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={self.gemini_key}"
-        prompt = f"""You are an expert botanist and smart greenhouse advisor.
+        if ml_assessment is not None:
+            result["disease_ml_assessment"] = ml_assessment
+
+        return result
+
+    def _build_llm_prompt(self, plant_name, observation, telemetry, limits, ml_assessment):
+        ml_context = ""
+        if ml_assessment:
+            conds = ", ".join([f"{c['condition']} ({c['probability']*100:.0f}%)" for c in ml_assessment.get("probable_conditions", [])[:2]])
+            ml_context = f"""
+Kaggle ML Pre-Screening:
+- Telemetry Stress Model: {ml_assessment.get('kaggle_stress_ml', {}).get('predicted_status')}
+- Pathogen Outbreak Risk Score: {ml_assessment.get('disease_risk_score_pct')}%
+- Telemetry Reaction Flags: {ml_assessment.get('telemetry_reactions', {}).get('reaction_flags')}
+- Leaf Vision Model: {ml_assessment.get('leaf_vision_ml', {}).get('label', 'Not provided')}
+- Top Candidate Conditions: {conds or 'None detected'}
+"""
+        return f"""You are an expert botanist and smart greenhouse pathologist.
 Analyze this plant health report and respond ONLY with a JSON object.
 
 Plant: {plant_name}
@@ -61,18 +114,22 @@ Telemetry:
 - Temperature: {telemetry.get('temperature')}°C (Ideal: {limits.get('temp_min')}-{limits.get('temp_max')}°C)
 - Humidity: {telemetry.get('humidity')}%
 - Light (Lux): {telemetry.get('lux')}
-
+{ml_context}
 JSON Response format:
 {{
   "plant_name": "{plant_name}",
   "observation": "{observation}",
-  "diagnosis": "Short 1-2 sentence diagnosis of what is wrong.",
+  "diagnosis": "Short 1-2 sentence diagnosis identifying likely stress or disease.",
   "root_causes": ["Cause 1", "Cause 2"],
   "action_items": ["Action 1", "Action 2"],
   "urgency": "LOW" | "MODERATE" | "HIGH" | "CRITICAL",
   "confidence": 0.95
 }}
 """
+
+    def _call_gemini(self, plant_name, observation, telemetry, limits, ml_assessment=None):
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={self.gemini_key}"
+        prompt = self._build_llm_prompt(plant_name, observation, telemetry, limits, ml_assessment)
         payload = {
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {
@@ -90,33 +147,12 @@ JSON Response format:
             raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
             result = json.loads(raw_text)
             result["diagnosed_at"] = datetime.now().isoformat()
-            result["provider"] = "GEMINI_1_5_FLASH"
+            result["provider"] = "GEMINI_1_5_FLASH+KAGGLE_ML"
             return result
 
-    def _call_openai(self, plant_name, observation, telemetry, limits):
+    def _call_openai(self, plant_name, observation, telemetry, limits, ml_assessment=None):
         url = "https://api.openai.com/v1/chat/completions"
-        prompt = f"""You are an expert botanist and smart greenhouse advisor.
-Analyze this plant health report and respond ONLY with a JSON object.
-
-Plant: {plant_name}
-User Observation: "{observation}"
-Telemetry:
-- Soil Moisture: {telemetry.get('moisture')}% (Ideal: {limits.get('moisture_min')}-{limits.get('moisture_max')}%)
-- Temperature: {telemetry.get('temperature')}°C (Ideal: {limits.get('temp_min')}-{limits.get('temp_max')}°C)
-- Humidity: {telemetry.get('humidity')}%
-- Light (Lux): {telemetry.get('lux')}
-
-JSON Response format:
-{{
-  "plant_name": "{plant_name}",
-  "observation": "{observation}",
-  "diagnosis": "Short 1-2 sentence diagnosis of what is wrong.",
-  "root_causes": ["Cause 1", "Cause 2"],
-  "action_items": ["Action 1", "Action 2"],
-  "urgency": "LOW" | "MODERATE" | "HIGH" | "CRITICAL",
-  "confidence": 0.95
-}}
-"""
+        prompt = self._build_llm_prompt(plant_name, observation, telemetry, limits, ml_assessment)
         payload = {
             "model": "gpt-4o-mini",
             "messages": [{"role": "user", "content": prompt}],
@@ -136,20 +172,18 @@ JSON Response format:
             content = data["choices"][0]["message"]["content"]
             result = json.loads(content)
             result["diagnosed_at"] = datetime.now().isoformat()
-            result["provider"] = "OPENAI_GPT_4O_MINI"
+            result["provider"] = "OPENAI_GPT_4O_MINI+KAGGLE_ML"
             return result
 
-    def _botanical_diagnostic_matrix(self, plant_name, observation, telemetry, limits):
-        obs_lower = observation.lower()
+    def _botanical_diagnostic_matrix(self, plant_name, observation, telemetry, limits, ml_assessment=None):
+        obs_lower = (observation or "").lower()
         moisture = telemetry.get("moisture", 50)
         temp = telemetry.get("temperature", 22.0)
         humidity = telemetry.get("humidity", 50.0)
-        lux = telemetry.get("lux", 5000.0)
 
         moisture_min = limits.get("moisture_min", 25)
         moisture_max = limits.get("moisture_max", 70)
         temp_min = limits.get("temp_min", 18.0)
-        temp_max = limits.get("temp_max", 28.0)
 
         root_causes = []
         action_items = []
@@ -159,7 +193,6 @@ JSON Response format:
         is_overwatered = moisture > moisture_max
         is_underwatered = moisture < moisture_min
         is_cold = temp < temp_min
-        is_hot = temp > temp_max
         is_dry_air = humidity < limits.get("humidity_min", 40.0)
 
         if "yellow" in obs_lower:
@@ -223,13 +256,30 @@ JSON Response format:
                 action_items.append("Ensure consistent ambient temperature and avoid sudden relocations.")
 
         else:
-            diagnosis = f"General health assessment for {plant_name} based on user log."
-            if is_underwatered:
-                action_items.append(f"Soil moisture is low ({moisture}%). Consider watering soon.")
-            elif is_overwatered:
-                action_items.append(f"Soil is quite saturated ({moisture}%). Avoid watering until it drops.")
+            # Synthesize directly from Kaggle Disease & Stress ML when no keyword rule matched
+            top_conds = (ml_assessment or {}).get("probable_conditions", [])
+            vision = (ml_assessment or {}).get("leaf_vision_ml", {})
+            if top_conds:
+                top = top_conds[0]
+                diagnosis = f"{top['condition']} detected for {plant_name} (risk confidence {top['probability']*100:.0f}%)."
+                root_causes.append(top["expected_sensor_reaction"])
+                action_items.extend(top["recommended_actions"])
+                urgency = "HIGH" if top["probability"] >= 0.7 else "MODERATE"
+                confidence = float(top["probability"])
+            elif vision.get("available") and vision.get("label") == "UNHEALTHY_OR_DISEASED":
+                diagnosis = f"Visual leaf analysis flagged signs of disease/stress on {plant_name}."
+                root_causes.append(f"Leaf vision classifier confidence: {vision.get('confidence', 0.8)*100:.0f}% unhealthy.")
+                action_items.append("Inspect leaves for spots, pests, or discoloration and verify soil drainage.")
+                urgency = "MODERATE"
+                confidence = float(vision.get("confidence", 0.85))
             else:
-                action_items.append("Current sensor readings are within healthy thresholds.")
+                diagnosis = f"General health assessment for {plant_name} based on sensor & disease risk telemetry."
+                if is_underwatered:
+                    action_items.append(f"Soil moisture is low ({moisture}%). Consider watering soon.")
+                elif is_overwatered:
+                    action_items.append(f"Soil is quite saturated ({moisture}%). Avoid watering until it drops.")
+                else:
+                    action_items.append("Current sensor readings are within healthy thresholds.")
 
         return {
             "plant_name": plant_name,
@@ -240,5 +290,5 @@ JSON Response format:
             "urgency": urgency,
             "confidence": confidence,
             "diagnosed_at": datetime.now().isoformat(),
-            "provider": "BOTANICAL_RULE_MATRIX"
+            "provider": "KAGGLE_DISEASE_ML+BOTANICAL_MATRIX",
         }

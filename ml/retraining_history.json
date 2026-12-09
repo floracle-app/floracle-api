@@ -1,0 +1,62 @@
+[
+  {
+    "timestamp": "2026-11-27T16:26:22.660305",
+    "trigger": "cli",
+    "status": "PROMOTED",
+    "previous_version": null,
+    "new_version": "v2026.11.27.162622",
+    "model_name": "ExtraTreesRegressor",
+    "total_samples": 1645,
+    "kaggle_samples": 1560,
+    "real_hardware_samples": 85,
+    "metrics": {
+      "r2_score": 0.9983,
+      "cv_r2_mean": 0.998,
+      "cv_r2_std": 0.0006,
+      "mae_hours": 1.39,
+      "rmse_hours": 2.29,
+      "real_holdout_mae_hours": 0.22
+    },
+    "export_status": "EXPORT_OK"
+  },
+  {
+    "timestamp": "2026-11-27T16:29:56.747467",
+    "trigger": "cli",
+    "status": "PROMOTED",
+    "previous_version": "v2026.11.27.162622",
+    "new_version": "v2026.11.27.162956",
+    "model_name": "ExtraTreesRegressor",
+    "total_samples": 1645,
+    "kaggle_samples": 1560,
+    "real_hardware_samples": 85,
+    "metrics": {
+      "r2_score": 0.9983,
+      "cv_r2_mean": 0.998,
+      "cv_r2_std": 0.0006,
+      "mae_hours": 1.39,
+      "rmse_hours": 2.29,
+      "real_holdout_mae_hours": 0.22
+    },
+    "export_status": "SKIPPED_DB_DISABLED"
+  },
+  {
+    "timestamp": "2026-12-02T10:21:18.531471",
+    "trigger": "cli",
+    "status": "PROMOTED",
+    "previous_version": "v2026.11.27.162956",
+    "new_version": "v2026.12.02.102118",
+    "model_name": "ExtraTreesRegressor",
+    "total_samples": 1645,
+    "kaggle_samples": 1560,
+    "real_hardware_samples": 85,
+    "metrics": {
+      "r2_score": 0.9983,
+      "cv_r2_mean": 0.998,
+      "cv_r2_std": 0.0006,
+      "mae_hours": 1.39,
+      "rmse_hours": 2.29,
+      "real_holdout_mae_hours": 0.22
+    },
+    "export_status": "EXPORT_OK"
+  }
+]

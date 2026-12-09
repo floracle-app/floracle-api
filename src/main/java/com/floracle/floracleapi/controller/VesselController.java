@@ -15,7 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
+import com.floracle.floracleapi.service.VesselDeletionService;
 import java.util.List;
 import java.util.UUID;
 
@@ -26,10 +26,24 @@ public class VesselController {
     private final VesselService vesselService;
     private final VesselDataService vesselDataService;
 
+    private final VesselDeletionService vesselDeletionService;
+
     @Autowired
-    public VesselController(VesselService vesselService, VesselDataService vesselDataService) {
+    public VesselController(VesselService vesselService, VesselDataService vesselDataService,
+                            VesselDeletionService vesselDeletionService) {
         this.vesselService = vesselService;
         this.vesselDataService = vesselDataService;
+        this.vesselDeletionService = vesselDeletionService;
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteVessel(@PathVariable UUID id, @RequestParam UUID userId) {
+        try {
+            vesselDeletionService.delete(userId, id);
+            return ResponseEntity.noContent().build();
+        } catch (ResourceNotFound e) {
+            return ResponseEntity.notFound().build();
+        }
     }
 
     @PostMapping("/create")
@@ -92,4 +106,8 @@ public class VesselController {
     public ResponseEntity<VesselCareStatusDto> getVesselCareStatus(@PathVariable UUID id) {
         return ResponseEntity.ok(vesselDataService.getVesselCareStatus(id));
     }
+
+
+
+
 }

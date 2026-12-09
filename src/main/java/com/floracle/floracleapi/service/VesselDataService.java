@@ -1,5 +1,6 @@
 package com.floracle.floracleapi.service;
 
+import com.floracle.floracleapi.alert.AlertRuleEvaluator;
 import com.floracle.floracleapi.dto.PredictionResponseDto;
 import com.floracle.floracleapi.dto.VesselCareStatusDto;
 import com.floracle.floracleapi.dto.VesselCareStatusDto.MetricStatus;
@@ -141,27 +142,31 @@ public class VesselDataService {
         Optional<WateringPrediction> latestPrediction = predictionRepository
                 .findFirstByVesselIdOrderByPredictedAtDesc(vesselId);
 
-        // Evaluate moisture
-        Integer moistCur = latestVesselData.map(VesselData::getMoisturePercent).orElse(null);
+        // Evaluate moisture (strip physically impossible probe values)
+        Integer rawMoistCur = latestVesselData.map(VesselData::getMoisturePercent).orElse(null);
+        Integer moistCur = (rawMoistCur != null && rawMoistCur >= 0 && rawMoistCur <= 100) ? rawMoistCur : null;
         Integer moistMin = (plant != null && plant.getMoistureMin() != null) ? plant.getMoistureMin() : Integer.valueOf(25);
         Integer moistMax = (plant != null && plant.getMoistureMax() != null) ? plant.getMoistureMax() : Integer.valueOf(70);
         MetricStatus moistureStatus = evaluateMetric(moistCur, moistMin, moistMax, "%", "Moisture");
 
-        // Evaluate temperature (soil or zone)
-        Double tempCur = latestVesselData.map(VesselData::getSoilTemperature)
-                .orElse(latestZoneData.map(ZoneData::getAmbientTemperature).orElse(null));
+        // Evaluate temperature: ignore DS18B20 -127C (disconnected) / 85C reset faults so Oracle Face & UI fall back to zone temp
+        Double soilTempCur = sanitizeTemp(latestVesselData.map(VesselData::getSoilTemperature).orElse(null));
+        Double zoneTempCur = sanitizeTemp(latestZoneData.map(ZoneData::getAmbientTemperature).orElse(null));
+        Double tempCur = soilTempCur != null ? soilTempCur : zoneTempCur;
         Integer tempMin = (plant != null && plant.getTempMin() != null) ? plant.getTempMin() : Integer.valueOf(15);
         Integer tempMax = (plant != null && plant.getTempMax() != null) ? plant.getTempMax() : Integer.valueOf(30);
         MetricStatus tempStatus = evaluateMetric(tempCur, tempMin, tempMax, "°C", "Temperature");
 
         // Evaluate light (zone)
-        Double luxCur = latestZoneData.map(ZoneData::getLux).orElse(null);
+        Double rawLuxCur = latestZoneData.map(ZoneData::getLux).orElse(null);
+        Double luxCur = (rawLuxCur != null && rawLuxCur >= 0.0) ? rawLuxCur : null;
         Integer lightMin = (plant != null && plant.getLightMin() != null) ? plant.getLightMin() : Integer.valueOf(1000);
         Integer lightMax = (plant != null && plant.getLightMax() != null) ? plant.getLightMax() : Integer.valueOf(20000);
         MetricStatus lightStatus = evaluateMetric(luxCur, lightMin, lightMax, "lux", "Light");
 
         // Evaluate humidity (zone)
-        Double humCur = latestZoneData.map(ZoneData::getAmbientHumidity).orElse(null);
+        Double rawHumCur = latestZoneData.map(ZoneData::getAmbientHumidity).orElse(null);
+        Double humCur = (rawHumCur != null && rawHumCur >= 0.0 && rawHumCur <= 100.0) ? rawHumCur : null;
         Integer humMin = (plant != null && plant.getHumidityMin() != null) ? plant.getHumidityMin() : Integer.valueOf(40);
         Integer humMax = (plant != null && plant.getHumidityMax() != null) ? plant.getHumidityMax() : Integer.valueOf(80);
         MetricStatus humStatus = evaluateMetric(humCur, humMin, humMax, "%", "Humidity");
@@ -247,6 +252,15 @@ public class VesselDataService {
             return "NEEDS_WATER_NOW";
         }
         return daysRemaining == 1 ? "WATER_SOON" : "OPTIMAL";
+    }
+
+    private static Double sanitizeTemp(Double tempC) {
+        if (tempC == null || Double.isNaN(tempC) || Double.isInfinite(tempC)) {
+            return null;
+        }
+        return (tempC < AlertRuleEvaluator.MIN_VALID_TEMP_C || tempC > AlertRuleEvaluator.MAX_VALID_TEMP_C)
+                ? null
+                : tempC;
     }
 
     private MetricStatus evaluateMetric(Number current, Number min, Number max, String unit, String metricName) {

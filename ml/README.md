@@ -1,91 +1,74 @@
-# Floracle Machine Learning & Predictive Analytics Engine
+# Floracle Machine Learning & Plant Disease Advisor Engine
 
-The **Floracle ML Engine** delivers intelligent, real-time watering forecasts by dynamically modeling capacitive soil moisture depletion curves, environmental evapotranspiration, pot geometry, and botanical thresholds.
+The **Floracle ML & Advisor Engine** (`floracle-api/ml/`) powers live watering forecasts, automated monthly telemetry retraining from Supabase, and local Kaggle-trained plant stress & disease screening.
 
 ---
 
 ## 1. System Architecture
 
 ```
-[Katie's Microcontroller / ESP32]
-           │
-           │ Sensor Telemetry (soil moisture, lux, temp, humidity)
-           ▼
-[Spring Boot Backend (`floracle-api`)]
+[ESP32 Hardware Sensors + Watering Logs]
            │
            ▼
-[Supabase Cloud Database (PostgreSQL)]
+[Spring Boot Backend (`floracle-api`)] ──> [Supabase PostgreSQL]
            │
-           │ Partitioned Readings (`vessel_reading`, `zone_reading`)
-           ▼
-[Floracle ML Engine (`floracle-ml`)]
-           │
-           │ 1. Inflection / Watering Peak Detection
-           │ 2. Ordinary Least Squares (OLS) Depletion Regression
-           │ 3. Ambient Transpiration Multiplier Adjustment
-           │ 4. Extrapolation to Plant Minimum Moisture Threshold
-           ▼
-[Output: `watering_prediction` Table & REST API]
+           ├─ Watering Forecast (`PredictionService`, 30m cache + manual refresh)
+           ├─ Care Status & Hardware Oracle Face (`VesselDataService`, `-127°C` fault sanitized)
+           └─ Sensor Disease & Stress Advisor (`AdvisorService`)
            │
            ▼
-[Muhammad's Frontend Dashboard]
-Displays: "Next watering in 3 days (Oct 22) • 94% confidence"
+[Python ML Microservice (`ml/service.py` on port 8082)]
+  ├─ `floracle_soil_model.joblib` (`ExtraTreesRegressor`, monthly retrain from Supabase + Kaggle)
+  ├─ `floracle_stress_model.joblib` (`RandomForestClassifier` on Kaggle sensor channels)
+  ├─ `floracle_disease_risk_model.joblib` (`RandomForestClassifier` environmental pathogen risk)
+  └─ `floracle_leaf_health_model.joblib` (`MobileNetV3-Small` + LogisticRegression leaf classifier)
+           │
+           ▼
+[Expo / React Native Frontend (`floracle-`)]
+  ├─ Dashboard countdown pills (`Water now`, `Water today`, `Water in Xd`)
+  ├─ `NEXT WATERING` card (live recalculation + sync after `Mark as watered`)
+  └─ `SENSOR DISEASE & STRESS ML` card (live screening + symptom analysis)
 ```
 
 ---
 
-## 2. Mathematical Modeling
+## 2. Quickstart & Tests
 
-### Two-Tier Hybrid Architecture
+Install Python dependencies once inside `floracle-api`:
+```bash
+pip3 install scikit-learn pandas numpy joblib pg8000
+```
 
-1. **Tier 1: Cold-Start Environmental Heuristic (Data $< 24$ hours)**
-   * When a plant or sensor is newly onboarded, historical regression is not yet available.
-   * Uses botanical baseline (`plant.watering_benchmark_days`) scaled by pot geometry:
-     $$\text{Interval}_{\text{days}} = \text{Benchmark} \times \left(\frac{\text{vessel\_size}}{8}\right)^{0.35} \times \frac{1}{E_{\text{multiplier}}}$$
-   * Returns a baseline confidence score of `0.65`.
+Start the microservice alongside Spring Boot:
+```bash
+python3 ml/service.py 8082
+```
 
-2. **Tier 2: Dynamic Time-Series Depletion Regression (Data $\ge 24$ hours)**
-   * **Watering Event Detection:** Scans for positive moisture jumps ($\ge +12\%$) and isolates only the active drying cycle.
-   * **OLS Slope Calculation:** Fits $\frac{\Delta M}{\Delta t}$ (% per hour) across the cycle.
-   * **Environmental Multiplier ($E_{\text{multiplier}}$):**
-     $$E_{\text{multiplier}} = 1.0 + 0.025 \cdot (\text{temp}_{\text{avg}} - 21) + 0.015 \cdot (50 - \text{humidity}_{\text{avg}}) + 0.05 \cdot \left(\frac{\text{lux}_{\text{avg}}}{5000}\right)$$
-   * **Depletion Time Calculation:**
-     $$H_{\text{remaining}} = \frac{M_{\text{current}} - M_{\text{min}}}{\left|\text{slope}\right| \cdot E_{\text{multiplier}}}$$
-   * **Confidence Score:** Derived from regression $R^2$ fit and telemetry density ($0.70 - 0.98$).
+Run the Python ML test suite:
+```bash
+cd ml
+python3 -m unittest test_predictor.py test_advisor.py test_ml_pipeline.py test_disease_predictor.py test_retrain_pipeline.py
+```
+
+Run the automated monthly retrain check:
+```bash
+cd ml
+python3 retrain_pipeline.py --respect-schedule
+```
 
 ---
 
-## 3. Quickstart & Testing
+## 3. API Endpoints
 
-### Running Unit & Integration Tests
-```bash
-cd floracle-ml
-python3 test_predictor.py
-```
+### Spring Boot (`floracle-api` on `:8080`)
+- `GET /api/predictions/vessel/{vesselId}` — returns cached prediction (`<30m`) or computes fresh prediction.
+- `POST /api/predictions/vessel/{vesselId}/generate` — bypasses cache to run a fresh ML forecast immediately.
+- `GET /api/vessels/{vesselId}/status` — returns care metrics (filtering `-127°C` DS18B20 faults cleanly for UI & hardware Oracle Face) + watering summary.
+- `POST /api/vessels/{vesselId}/watered` — logs manual watering and refreshes watering prediction.
+- `GET /api/advisor/vessel/{vesselId}/health-check` — live telemetry disease/stress screening.
+- `POST /api/advisor/vessel/{vesselId}/diagnose` — multimodal telemetry + symptom + optional image diagnosis.
+- `GET /api/ml/status` / `POST /api/ml/retrain` — model metadata, retraining history, and manual retrain trigger.
 
-### Running the Microservice
-```bash
-cd floracle-ml
-python3 service.py 8082
-```
-
-### Test Simulation Endpoint
-Visit or curl:
-```bash
-curl http://localhost:8082/simulate/8/3.5
-```
-Returns a complete real-time prediction for an 8-inch pot over 3.5 days of telemetry.
-
----
-
-## 4. API Endpoints
-
-### Spring Boot (`floracle-api`)
-* `GET /api/predictions/vessel/{vesselId}`: Returns latest active prediction.
-* `GET /api/predictions/vessel/{vesselId}/history`: Returns historical predictions.
-* `POST /api/predictions`: Ingests a new prediction.
-
-### Python ML Microservice (`floracle-ml`)
-* `GET /health`: Health status.
-* `POST /predict`: Computes prediction from sensor payload.
-* `GET /simulate/<pot_size>/<days>`: Generates synthetic drying telemetry and executes prediction.
+### Python Microservice (`ml/service.py` on `:8082`)
+- `GET /health`, `GET /model/metadata`, `GET /disease/metadata`, `GET /retrain/status`
+- `POST /predict`, `POST /diagnose`, `POST /retrain`, `POST /calibrate/sensor-sample`, `GET /simulate/<pot_size>/<days>`

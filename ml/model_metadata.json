@@ -1,8 +1,16 @@
 {
-  "model_name": "RandomForestRegressor",
-  "trained_at": "2026-11-04T11:25:16.728087",
-  "training_dataset": "kaggle_iot_soil_moisture.csv",
-  "sample_count": 1560,
+  "model_version": "v2026.12.02.102118",
+  "model_name": "ExtraTreesRegressor",
+  "trained_at": "2026-12-02T10:21:18.530034",
+  "training_dataset": "kaggle_iot_soil_moisture.csv + real_sensor_telemetry.csv",
+  "training_datasets": [
+    "kaggle_iot_soil_moisture.csv",
+    "real_sensor_telemetry.csv"
+  ],
+  "sample_count": 1645,
+  "kaggle_samples": 1560,
+  "real_hardware_samples": 85,
+  "real_sample_weight": 4.5,
   "features": [
     "pot_size_inches",
     "soil_moisture_pct",
@@ -14,12 +22,43 @@
   ],
   "target": "hours_to_drought",
   "metrics": {
-    "r2_score": 0.9955,
-    "mae_hours": 2.61,
-    "rmse_hours": 3.89
+    "r2_score": 0.9983,
+    "cv_r2_mean": 0.998,
+    "cv_r2_std": 0.0006,
+    "mae_hours": 1.39,
+    "rmse_hours": 2.29,
+    "real_holdout_mae_hours": 0.22
   },
+  "candidate_benchmarks": {
+    "Ridge": {
+      "r2_score": 0.949,
+      "cv_r2_mean": 0.945,
+      "cv_r2_std": 0.0042,
+      "mae_hours": 9.54,
+      "rmse_hours": 12.66,
+      "real_holdout_mae_hours": 8.71
+    },
+    "RandomForestRegressor": {
+      "r2_score": 0.9935,
+      "cv_r2_mean": 0.9923,
+      "cv_r2_std": 0.0017,
+      "mae_hours": 2.82,
+      "rmse_hours": 4.51,
+      "real_holdout_mae_hours": 0.89
+    },
+    "ExtraTreesRegressor": {
+      "r2_score": 0.9983,
+      "cv_r2_mean": 0.998,
+      "cv_r2_std": 0.0006,
+      "mae_hours": 1.39,
+      "rmse_hours": 2.29,
+      "real_holdout_mae_hours": 0.22
+    }
+  },
+  "validation_gate_passed": true,
   "hyperparameters": {
     "scaler": "StandardScaler",
-    "model": "RandomForestRegressor(max_depth=8, min_samples_split=4, random_state=42)"
-  }
+    "model": "ExtraTreesRegressor(max_depth=12, min_samples_split=4, n_estimators=120,\n                    n_jobs=-1, random_state=42)"
+  },
+  "auto_retrain_schedule": "monthly (cron: 0 0 3 1 * * / 30-day catchup)"
 }

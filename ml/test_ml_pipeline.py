@@ -1,13 +1,13 @@
 """
 Unit & Integration Tests for Floracle Scikit-Learn ML Pipeline
-Tests data cleaner, outlier filtering, model training, and prediction integration.
+Tests data cleaner, outlier filtering, isolated model training, and prediction integration.
 """
 
-import unittest
 import os
-import pandas as pd
-import numpy as np
+import tempfile
+import unittest
 from datetime import datetime, timedelta
+import pandas as pd
 
 from data_cleaner import SensorDataCleaner
 from predictor import WateringPredictor
@@ -22,7 +22,6 @@ class TestScikitLearnMLPipeline(unittest.TestCase):
 
     def test_raw_adc_conversion(self):
         """Validates that raw analog capacitive ADC values convert correctly to 0-100%."""
-        # 780 = dry (0%), 310 = wet (100%)
         dry_pct = self.cleaner.raw_adc_to_percent(780)
         wet_pct = self.cleaner.raw_adc_to_percent(310)
         mid_pct = self.cleaner.raw_adc_to_percent(545)
@@ -32,20 +31,20 @@ class TestScikitLearnMLPipeline(unittest.TestCase):
         self.assertAlmostEqual(mid_pct, 50.0, places=1)
 
     def test_data_cleaning_filters_anomalies(self):
-        """Validates that disconnected sensor spikes and negative shorts are filtered."""
+        """Validates that disconnected sensor spikes, -127C probes, and negative shorts are filtered."""
         dirty_data = pd.DataFrame([
-            {"timestamp": "2026-10-01T08:00:00", "soil_moisture_raw": 1023, "ambient_temp_c": 22.0, "ambient_humidity": 50.0, "lux": 1000}, # spike fault
-            {"timestamp": "2026-10-01T10:00:00", "soil_moisture_raw": -10,  "ambient_temp_c": 22.5, "ambient_humidity": None, "lux": None},  # short + missing
-            {"timestamp": "2026-10-01T12:00:00", "soil_moisture_raw": 450,  "ambient_temp_c": 23.0, "ambient_humidity": 48.0, "lux": 3000},
-            {"timestamp": "2026-10-01T14:00:00", "soil_moisture_raw": 460,  "ambient_temp_c": 23.5, "ambient_humidity": 46.0, "lux": 3500},
+            {"timestamp": "2026-10-01T08:00:00", "soil_moisture_raw": 1023, "soil_temp_c": -127.0, "ambient_temp_c": 22.0, "ambient_humidity": 50.0, "lux": 1000},
+            {"timestamp": "2026-10-01T10:00:00", "soil_moisture_raw": -10, "soil_temp_c": 21.0, "ambient_temp_c": 22.5, "ambient_humidity": None, "lux": None},
+            {"timestamp": "2026-10-01T12:00:00", "soil_moisture_raw": 450, "soil_temp_c": 21.5, "ambient_temp_c": 23.0, "ambient_humidity": 48.0, "lux": 3000},
+            {"timestamp": "2026-10-01T14:00:00", "soil_moisture_raw": 460, "soil_temp_c": 22.0, "ambient_temp_c": 23.5, "ambient_humidity": 46.0, "lux": 3500},
         ])
 
         cleaned = self.cleaner.clean_dataframe(dirty_data)
-        
-        # Verify no NaN remains in key columns
+
         self.assertFalse(cleaned["ambient_humidity"].isna().any())
         self.assertFalse(cleaned["lux"].isna().any())
         self.assertFalse(cleaned["soil_moisture_pct"].isna().any())
+        self.assertTrue((cleaned["soil_temp_c"] > 10.0).all())
         self.assertIn("vpd", cleaned.columns)
         self.assertIn("log_lux", cleaned.columns)
 
@@ -55,7 +54,6 @@ class TestScikitLearnMLPipeline(unittest.TestCase):
             {"timestamp": "2026-10-01T08:00:00", "soil_moisture_pct": 35.0},
             {"timestamp": "2026-10-01T10:00:00", "soil_moisture_pct": 33.0},
             {"timestamp": "2026-10-01T12:00:00", "soil_moisture_pct": 31.0},
-            # Watering event
             {"timestamp": "2026-10-01T14:00:00", "soil_moisture_pct": 82.0},
             {"timestamp": "2026-10-01T16:00:00", "soil_moisture_pct": 80.5},
             {"timestamp": "2026-10-01T18:00:00", "soil_moisture_pct": 79.0},
@@ -66,11 +64,16 @@ class TestScikitLearnMLPipeline(unittest.TestCase):
         self.assertEqual(segmented.iloc[0]["soil_moisture_pct"], 82.0)
 
     def test_sklearn_model_training_and_accuracy(self):
-        """Validates that Scikit-Learn training runs and achieves R² >= 0.90."""
-        metadata = train_and_export_model()
-        self.assertIn("metrics", metadata)
-        self.assertGreaterEqual(metadata["metrics"]["r2_score"], 0.90)
-        self.assertLess(metadata["metrics"]["mae_hours"], 15.0)
+        """Validates isolated Scikit-Learn training achieves R² >= 0.90 without clobbering production model."""
+        with tempfile.TemporaryDirectory() as tmp:
+            metadata = train_and_export_model(
+                output_model_path=os.path.join(tmp, "test_model.joblib"),
+                output_metadata_path=os.path.join(tmp, "test_meta.json"),
+                archive_previous=False,
+            )
+            self.assertIn("metrics", metadata)
+            self.assertGreaterEqual(metadata["metrics"]["r2_score"], 0.90)
+            self.assertLess(metadata["metrics"]["mae_hours"], 15.0)
 
     def test_predictor_uses_sklearn_model(self):
         """Validates that WateringPredictor loads the trained model and performs inference."""

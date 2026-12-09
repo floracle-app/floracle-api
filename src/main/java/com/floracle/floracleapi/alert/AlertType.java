@@ -10,7 +10,7 @@ public enum AlertType {
     HIGH_TEMPERATURE("Air is too hot", Severity.HIGH),
     LOW_HUMIDITY("Air is too dry", Severity.LOW),
     HIGH_HUMIDITY("Air is too humid", Severity.LOW),
-    SENSOR_OFFLINE("No readings received recently", Severity.MEDIUM),
+    SENSOR_OFFLINE("Sensor Wi-Fi disconnected", Severity.MEDIUM),
     SENSOR_ERROR("Sensor reading looks wrong", Severity.MEDIUM),
     DRASTIC_TEMP_DROP("Temperature dropped suddenly", Severity.HIGH);
 

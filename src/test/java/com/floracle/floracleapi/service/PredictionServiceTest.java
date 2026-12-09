@@ -13,6 +13,7 @@ import com.floracle.floracleapi.model.ZoneData;
 import com.floracle.floracleapi.repository.PlantRepository;
 import com.floracle.floracleapi.repository.VesselDataRepository;
 import com.floracle.floracleapi.repository.VesselRepository;
+import com.floracle.floracleapi.repository.WateringEventRepository;
 import com.floracle.floracleapi.repository.WateringPredictionRepository;
 import com.floracle.floracleapi.repository.ZoneDataRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -262,6 +263,42 @@ class PredictionServiceTest {
         assertEquals("NEEDS_WATER_NOW", dto.getStatus());
         assertEquals(0.0, dto.getHoursRemaining());
         assertEquals(LocalDate.now(), dto.getPredictedDate());
+    }
+
+    @Test
+    void generateAndSavePrediction_ManualWateringNewerThanDryReading_ResetsForecast() {
+        WateringEventRepository wateringEvents = Mockito.mock(WateringEventRepository.class);
+        PredictionService serviceWithEvents = new PredictionService(
+                predictionRepository, vesselRepository, plantRepository,
+                vesselDataRepository, zoneDataRepository, mlPredictionClient, wateringEvents);
+
+        Vessel vessel = Vessel.builder().id(vesselId).plantId(plantId).vesselSize(8).build();
+        Plant plant = Plant.builder().id(plantId).moistureMin(25).moistureMax(80).wateringBenchmarkDays(7).build();
+        LocalDateTime now = LocalDateTime.now();
+        List<VesselData> dryReadings = List.of(
+                VesselData.builder().vesselId(vesselId).valTimestamp(now.minusHours(1)).moisturePercent(12).build()
+        );
+        com.floracle.floracleapi.model.WateringEvent justWatered = com.floracle.floracleapi.model.WateringEvent.builder()
+                .vesselId(vesselId)
+                .wateredAt(now.minusMinutes(2))
+                .build();
+
+        when(vesselRepository.findById(vesselId)).thenReturn(Optional.of(vessel));
+        when(plantRepository.findById(plantId)).thenReturn(Optional.of(plant));
+        when(vesselDataRepository.findByVesselIdAndValTimestampAfterOrderByValTimestampAsc(eq(vesselId), any()))
+                .thenReturn(dryReadings);
+        when(wateringEvents.findByVesselIdAndWateredAtAfterOrderByWateredAtAsc(eq(vesselId), any()))
+                .thenReturn(List.of(justWatered));
+        when(mlPredictionClient.predict(any())).thenReturn(Optional.empty());
+        when(predictionRepository.save(any(WateringPrediction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PredictionResponseDto dto = serviceWithEvents.generateAndSavePrediction(vesselId);
+
+        assertEquals("OPTIMAL", dto.getStatus());
+        assertTrue(dto.getDaysRemaining() >= 6);
+        ArgumentCaptor<PredictRequest> reqCaptor = ArgumentCaptor.forClass(PredictRequest.class);
+        verify(mlPredictionClient).predict(reqCaptor.capture());
+        assertNotNull(reqCaptor.getValue().getLastWateredAt());
     }
 }
 
