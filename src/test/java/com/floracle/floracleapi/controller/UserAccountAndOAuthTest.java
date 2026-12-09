@@ -144,5 +144,12 @@ class UserAccountAndOAuthTest {
         SupabaseAuthService unconfigured = new SupabaseAuthService("https://projref.supabase.co", "", RestClient.builder());
         ResponseStatusException noKey = assertThrows(ResponseStatusException.class, () -> unconfigured.verifyAccessToken("jwt-abc"));
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, noKey.getStatusCode());
+
+        // Spring Boot autowired constructor derives Supabase URL from JDBC ?user= or default project ref.
+        assertEquals("https://projfromurl.supabase.co", SupabaseAuthService.resolveUrl(
+                "", "", "jdbc:postgresql://aws-0-us-east-1.pooler.supabase.com:6543/postgres?user=postgres.projfromurl&password=pw"));
+        assertEquals("https://ikuubgqqgikpsmyvpalg.supabase.co",
+                SupabaseAuthService.resolveUrl("", "", ""));
+        assertTrue(SupabaseAuthService.resolveAnonKey("").startsWith("sb_publishable_"));
     }
 }

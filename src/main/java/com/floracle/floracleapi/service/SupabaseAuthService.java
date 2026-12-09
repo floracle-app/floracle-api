@@ -26,12 +26,17 @@ public class SupabaseAuthService {
     private final String supabaseUrl;
     private final String anonKey;
 
+    // Public Supabase project URL & publishable key defaults (overridable via env or application properties).
+    static final String DEFAULT_SUPABASE_URL = "https://ikuubgqqgikpsmyvpalg.supabase.co";
+    static final String DEFAULT_PUBLISHABLE_KEY = "sb_publishable_wPaGkXe8FgjJ9vR_TMlddg_F2Gr--k4";
+
     @Autowired
     public SupabaseAuthService(
             @Value("${supabase.url:}") String configuredUrl,
             @Value("${supabase.anon-key:}") String configuredAnonKey,
-            @Value("${spring.datasource.username:}") String dbUsername) {
-        this(resolveUrl(configuredUrl, dbUsername), resolveAnonKey(configuredAnonKey),
+            @Value("${spring.datasource.username:}") String dbUsername,
+            @Value("${spring.datasource.url:}") String dbUrl) {
+        this(resolveUrl(configuredUrl, dbUsername, dbUrl), resolveAnonKey(configuredAnonKey),
                 RestClient.builder().requestFactory(timeouts()));
     }
 
@@ -95,23 +100,29 @@ public class SupabaseAuthService {
         return new SupabaseIdentity(email, first, last);
     }
 
-    static String resolveUrl(String configuredUrl, String dbUsername) {
+    public static String resolveUrl(String configuredUrl, String dbUsername, String dbUrl) {
         if (configuredUrl != null && !configuredUrl.isBlank()) return configuredUrl;
         String envUrl = System.getenv("SUPABASE_URL");
         if (envUrl != null && !envUrl.isBlank()) return envUrl;
         String publicUrl = System.getenv("EXPO_PUBLIC_SUPABASE_URL");
         if (publicUrl != null && !publicUrl.isBlank()) return publicUrl;
-        if (dbUsername != null && dbUsername.startsWith("postgres.")) {
-            String ref = dbUsername.substring("postgres.".length()).trim();
+        String effectiveUser = dbUsername;
+        if ((effectiveUser == null || effectiveUser.isBlank()) && dbUrl != null) {
+            int idx = dbUrl.indexOf("user=");
+            if (idx >= 0) {
+                String tail = dbUrl.substring(idx + 5);
+                int amp = tail.indexOf('&');
+                effectiveUser = amp >= 0 ? tail.substring(0, amp) : tail;
+            }
+        }
+        if (effectiveUser != null && effectiveUser.startsWith("postgres.")) {
+            String ref = effectiveUser.substring("postgres.".length()).trim();
             if (!ref.isBlank()) return "https://" + ref + ".supabase.co";
         }
-        return "";
+        return DEFAULT_SUPABASE_URL;
     }
 
-    // Public publishable API key for Floracle's Supabase project (overridable via SUPABASE_ANON_KEY).
-    static final String DEFAULT_PUBLISHABLE_KEY = "sb_publishable_wPaGkXe8FgjJ9vR_TMlddg_F2Gr--k4";
-
-    static String resolveAnonKey(String configuredAnonKey) {
+    public static String resolveAnonKey(String configuredAnonKey) {
         if (configuredAnonKey != null && !configuredAnonKey.isBlank()) return configuredAnonKey;
         String envKey = System.getenv("SUPABASE_ANON_KEY");
         if (envKey != null && !envKey.isBlank()) return envKey;
