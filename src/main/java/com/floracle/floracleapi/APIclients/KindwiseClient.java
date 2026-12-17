@@ -23,7 +23,8 @@ import java.util.Map;
  * Never retries. RestClient does not retry on its own, and nothing here loops, because a
  * second attempt would spend a second credit.
  *
- * The API key is read from kindwise.api-key (in .env.properties). It is only ever put in the
+ * The API key is read from KINDWISE_API_KEY, falling back to the legacy kindwise.api-key
+ * (Docker Compose env files reject dotted names). It is only ever put in the
  * Api-Key request header. Never log it or put it in an error message.
  */
 @Component
@@ -36,7 +37,7 @@ public class KindwiseClient {
     private final String apiKey;
 
     @Autowired
-    public KindwiseClient(@Value("${kindwise.api-key:}") String apiKey) {
+    public KindwiseClient(@Value("${KINDWISE_API_KEY:${kindwise.api-key:}}") String apiKey) {
         this(apiKey, RestClient.builder().requestFactory(timeouts()));
     }
 
@@ -93,7 +94,7 @@ public class KindwiseClient {
     }
 
     private void requireKey() {
-        if (apiKey.isEmpty()) throw new IllegalStateException("kindwise.api-key is not set");
+        if (apiKey.isEmpty()) throw new IllegalStateException("KINDWISE_API_KEY is not set");
     }
 
     /** What Kindwise answered: the HTTP status, and the JSON body when it was a success. */
