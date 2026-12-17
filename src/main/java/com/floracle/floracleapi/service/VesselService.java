@@ -61,7 +61,7 @@ public class VesselService {
     }
 
     public Vessel getVesselById(UUID id) {
-        return vesselRepository.findById(id).orElseThrow(() -> new RuntimeException("Vessel not found with id: " + id));
+        return vesselRepository.findById(id).orElseThrow(() -> new ResourceNotFound("Vessel not found with id: " + id));
     }
 
     /** Moves a vessel to another zone of the same user. Its readings stay with the vessel. */
