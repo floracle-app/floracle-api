@@ -103,9 +103,7 @@ If `ml/service.py` is temporarily unavailable, `MlPredictionClient` times out cl
 
 ## Machine Learning & Plant Disease Advisor
 
-Floracle's machine learning subsystem lives in [`ml/`](ml/) and exposes predictions through Spring Boot's [`MlPredictionClient`](src/main/java/com/floracle/floracleapi/APIclients/MlPredictionClient.java), [`PredictionService`](src/main/java/com/floracle/floracleapi/service/PredictionService.java), [`AdvisorService`](src/main/java/com/floracle/floracleapi/service/AdvisorService.java), and [`MlOpsController`](src/main/java/com/floracle/floracleapi/controller/MlOpsController.java).
-
-For deeper pipeline internals and full dataset validation notes, see [`ml/README.md`](ml/README.md) and [`ml/DATASETS.md`](ml/DATASETS.md).
+Floracle's machine learning subsystem lives in [`ml/`](ml/) and exposes predictions through Spring Boot's [`MlPredictionClient`](src/main/java/com/floracle/floracleapi/APIclients/MlPredictionClient.java), [`PredictionService`](src/main/java/com/floracle/floracleapi/service/PredictionService.java), [`AdvisorService`](src/main/java/com/floracle/floracleapi/service/AdvisorService.java), and [`MlOpsController`](src/main/java/com/floracle/floracleapi/controller/MlOpsController.java). It powers the Expo mobile app's **Home countdown pills** (`Water now`, `Water today`, `Water in Xd`), **Next Watering** card (`Mark as watered` live recalculation), and **Diagnostics** (`SENSOR DISEASE & STRESS ML`) screen.
 
 ### 1. Predictive Watering Engine (`floracle_soil_model.joblib`)
 
@@ -134,10 +132,25 @@ In addition, [`ml/disease_predictor.py`](ml/disease_predictor.py) inspects multi
 
 - **Sensor Fault Filtering:** Disconnected DS18B20 temperature probes emit `-127°C`. [`VesselDataService`](src/main/java/com/floracle/floracleapi/service/VesselDataService.java), [`AdvisorService`](src/main/java/com/floracle/floracleapi/service/AdvisorService.java), and [`ml/supabase_exporter.py`](ml/supabase_exporter.py) sanitize impossible readings (`<= -10°C` or `>= 60°C` on soil probes) before ML inference, status charts, and Zone Oracle Face evaluation. [`ml/data_cleaner.py`](ml/data_cleaner.py) also handles 10-bit/12-bit ADC moisture conversion and bench-test burst filtering.
 - **Automated Monthly Retraining & Validation Gate ([`ml/retrain_pipeline.py`](ml/retrain_pipeline.py)):**
-  - Triggered by Spring's `@Scheduled` [`MlRetrainingJob`](src/main/java/com/floracle/floracleapi/service/MlRetrainingJob.java) (`0 0 3 1 * *`), GitHub Actions [`.github/workflows/monthly-ml-retrain.yml`](.github/workflows/monthly-ml-retrain.yml), the Python catch-up scheduler in `ml/service.py`, or manually via `POST /api/ml/retrain`.
+  - Triggered by Spring's `@Scheduled` [`MlRetrainingJob`](src/main/java/com/floracle/floracleapi/service/MlRetrainingJob.java) (`0 0 3 1 * *`), GitHub Actions [`.github/workflows/monthly-ml-retrain.yml`](.github/workflows/monthly-ml-retrain.yml), the Python catch-up scheduler in `ml/service.py`, manually via `POST /api/ml/retrain`, or via CLI (`cd ml && python3 retrain_pipeline.py --respect-schedule`).
   - Exports newly logged real telemetry from Supabase, retrains candidate regressors (`Ridge`, `RandomForestRegressor`, `ExtraTreesRegressor`), enforces accuracy/MAE promotion gates before overwriting `floracle_soil_model.joblib`, archives prior models, updates [`ml/retraining_history.json`](ml/retraining_history.json), and hot-reloads the model in memory without restarting the service.
 
-### 4. ML & Advisor Endpoints
+### 4. Dataset Validation & Audit
+
+Every dataset evaluated for Floracle's ML pipelines was checked for sensor-channel compatibility and empirical signal:
+
+| Dataset | Source / Kaggle Ref | License & Size | Status | Notes |
+|---|---|---|---|---|
+| Kaggle IoT Soil Moisture (`kaggle_iot_soil_moisture.csv`) | Kaggle IoT telemetry baseline | 1,560 rows | **ADOPTED** | Baseline calibration covering 4-12 in pots and diurnal cycles. |
+| Live Hardware Telemetry (`real_sensor_telemetry.csv`) | ESP32 sensors (`vessel_data` + `zone_data` + `watering_event`) | 85+ hourly buckets (from 9,163 raw DB rows; grows monthly) | **ADOPTED** | Auto-exported via `supabase_exporter.py` (strips `-127°C` faults, handles 10/12-bit ADC, rejects bench test bursts). |
+| Plant Health Data (`kaggle_plant_health_telemetry.csv`) | `ziya07/plant-health-data` | CC0, 1,200 rows | **ADOPTED** | Maps directly to Floracle's 5 physical sensor channels + VPD (`Healthy` / `Moderate Stress` / `High Stress`). |
+| Plant Disease Classification (`kaggle_plant_disease_risk.csv`) | `turakut/plant-disease-classification` | CC0, 10,000 rows | **ADOPTED** | Environmental fungal/pathogen risk from temperature, humidity, and moisture. |
+| Indoor Plant Leaf Health Dataset | `gauravsaklani00/indoor-plant-leaf-health-dataset` | CC BY-SA 4.0, 914 images (563 healthy, 351 unhealthy) | **ADOPTED (Vision)** | Indoor houseplant leaf imagery paired with `MobileNetV3-Small` + `LogisticRegression` head (raw images gitignored). |
+| Houseplant Health Classification | `tarieretimitimi/houseplant-health-classification-dataset` | CC BY-SA 4.0, 91 images (67 healthy, 24 unhealthy) | **ADOPTED (Vision)** | Real-world NY/NJ nursery and home houseplant leaf images merged into vision training. |
+| Indoor Plant Disease Detection | `abdulahad0296/indoor-plant-disease-detection-dataset` | CC BY 4.0, ~3.7 GB | **CATALOGED** | Multi-class fungal/bacterial houseplant dataset cataloged for future GPU fine-tuning. |
+| Indoor Plant Health & Growth | `souvikrana17/indoor-plant-health-and-growth-dataset` | CC BY 4.0, 1,000 rows | **REJECTED** | Empirical audit showed near-zero correlation (`r = 0.0036`) with soil moisture (random labels). |
+
+### 5. ML & Advisor Endpoints
 
 **Spring Boot API (`:8080`):**
 - `GET /api/predictions/vessel/{vesselId}` - Cached watering prediction (`<30 min`) or fresh ML calculation
@@ -163,7 +176,7 @@ In addition, [`ml/disease_predictor.py`](ml/disease_predictor.py) inspects multi
 | Vessels & Watering | `VesselController`, `WateringEventController` | `POST /api/vessels/create`, `DELETE /api/vessels/{id}`, `PUT /api/vessels/{id}/zone`, `GET /api/vessels/zone/{zoneId}`, `GET /api/vessels/{id}`, `POST /api/vessels/update`, `GET /api/vessels/getData/{id}`, `GET /api/vessels/getData/sensor/{sensorId}`, `GET /api/vessels/{id}/history`, `GET /api/vessels/{id}/status`, `POST /api/vessels/{id}/watered`, `GET /api/vessels/{id}/waterings` |
 | Alerts | `AlertController` | `GET /api/alerts`, `GET /api/alerts/{id}`, `PATCH /api/alerts/{id}/resolve`, `POST /api/alerts/check`, `POST /api/alerts/evaluate` |
 | Plants, Health & Weather | `PlantController`, `PlantBrowseController`, `PlantIdentifyController`, `PlantLookupController`, `PlantHealthController`, `WeatherController`, `ClimateController` | `POST/GET/DELETE /api/plants/...`, `GET /api/plants/browse`, `POST /api/plants/identify`, `GET /api/plant-lookup/search`, `GET /api/plant-lookup/{pid}`, `POST /api/vessels/{vesselId}/health-check`, `GET /api/weather`, `GET /api/climate/get-climate/{zip}` |
-| ML & Advisor | `PredictionController`, `AdvisorController`, `MlOpsController` | See [ML & Advisor Endpoints](#4-ml--advisor-endpoints) |
+| ML & Advisor | `PredictionController`, `AdvisorController`, `MlOpsController` | See [ML & Advisor Endpoints](#5-ml--advisor-endpoints) |
 
 ---
 
