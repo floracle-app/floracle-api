@@ -11,6 +11,7 @@ import numpy as np
 import math
 import os
 import threading
+from model_paths import MODEL_PATH
 
 
 def _parse_datetime(dt_raw: Any) -> Optional[datetime]:
@@ -71,7 +72,7 @@ class WateringPredictor:
         if not HAS_SKLEARN_PIPELINE:
             return False
 
-        model_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "floracle_soil_model.joblib")
+        model_path = MODEL_PATH
         if os.path.exists(model_path):
             try:
                 loaded = joblib.load(model_path)

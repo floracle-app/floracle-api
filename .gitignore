@@ -41,3 +41,4 @@ application-prod.properties
 ml/data/raw_leaf_images/
 ml/models_archive/
 ml/__pycache__/
+ml-models/

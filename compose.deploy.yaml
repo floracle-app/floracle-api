@@ -1,0 +1,39 @@
+services:
+  floracle-api:
+    container_name: floracle-api
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - ${DOCKER_PORT_HOST}:8080
+    env_file:
+      - .env
+    environment:
+      - ML_SERVICE_URL=http://floracle-ml:8082
+    volumes:
+      - ./.env:/app/.env.properties:ro
+    depends_on:
+      - floracle-ml
+    networks:
+      - floracle
+
+  floracle-ml:
+    container_name: floracle-ml
+    build:
+      context: ./ml
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      # Retrained watering models persist here; delete the host directory to remove them.
+      - ${ML_MODELS_HOST_DIR:-./ml-models}:/models
+    networks:
+      - floracle
+
+networks:
+  floracle:
+    name: floracle
+    driver: bridge
+    external: true

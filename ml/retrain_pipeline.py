@@ -24,10 +24,7 @@ from supabase_exporter import export_supabase_telemetry, DEFAULT_EXPORT_PATH
 from train_model import train_and_export_model
 
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-MODEL_PATH = os.path.join(SCRIPT_DIR, "floracle_soil_model.joblib")
-METADATA_PATH = os.path.join(SCRIPT_DIR, "model_metadata.json")
-HISTORY_PATH = os.path.join(SCRIPT_DIR, "retraining_history.json")
+from model_paths import SCRIPT_DIR, MODEL_PATH, METADATA_PATH, HISTORY_PATH
 
 _RETRAIN_LOCK = threading.Lock()
 

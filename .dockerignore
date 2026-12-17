@@ -1,0 +1,15 @@
+.git
+.github
+.idea
+*.iml
+.DS_Store
+target/
+ml/
+ml-models/
+.env
+.env.properties
+application-local.properties
+application-prod.properties
+compose*.yaml
+Dockerfile
+.dockerignore
