@@ -85,7 +85,7 @@ Optional runtime overrides:
 | `floracle.ml.auto-retrain.enabled` | `true` | Enables Spring `@Scheduled` monthly ML retraining |
 | `FLORACLE_AUTO_RETRAIN` | `true` | Enables Python service's daily catch-up check for monthly retraining |
 
-> **CORS:** `CorsConfig.java` permits `https://floracle.bewimsical.com` and `http://localhost:8081`. Note that `.env.properties` and secrets files are gitignored; do not edit `src/main/resources/application.properties` directly without coordinating with the team.
+> **CORS:** `CorsConfig.java` restricts browser origins to the configured hosted frontend origin and `http://localhost:8081`. Note that `.env.properties` and secrets files are gitignored; do not edit `src/main/resources/application.properties` directly without coordinating with the team.
 
 ### 3. Start Both Backend Services
 
