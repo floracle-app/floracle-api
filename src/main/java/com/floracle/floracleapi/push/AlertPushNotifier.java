@@ -19,12 +19,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Sends a push to a vessel's owner when new alerts open, if they have notifications on.
- * Users who chose Morning or Evening have their alerts held and sent once, in that hour.
- * Held alerts live in memory, so restarting the API drops them (the alerts stay in the app).
+ * Users who chose Morning or Night only get pushes inside those hours; pushes outside
+ * them are silenced (the alerts still show in the app).
  */
 @Service
 public class AlertPushNotifier {
@@ -71,10 +70,9 @@ public class AlertPushNotifier {
         if (token == null || token.isBlank()) {
             return;
         }
-        Integer hour = windowHour(owner);
-        if (hour != null && !inWindow(hour)) {
-            held.computeIfAbsent(owner.getId(), k -> new CopyOnWriteArrayList<>()).addAll(messages);
-            log.info("Holding {} alert(s) for user {} until hour {}", messages.size(), owner.getId(), hour);
+        if (!withinChosenHours(owner)) {
+            log.info("Silencing {} alert push(es) for user {} outside their {} hours",
+                    messages.size(), owner.getId(), owner.getNudgeTime());
             return;
         }
         gateway.send(token, "Floracle alert", bodyFor(messages));
@@ -116,6 +114,19 @@ public class AlertPushNotifier {
 
     private boolean inWindow(int hour) {
         return ZonedDateTime.now(ZoneId.of(timezone)).getHour() == hour;
+    }
+
+    /** Morning runs from morningHour to eveningHour, Night from eveningHour to morningHour. Anything else sends any time. */
+    private boolean withinChosenHours(User user) {
+        String nudge = user.getNudgeTime();
+        int now = ZonedDateTime.now(ZoneId.of(timezone)).getHour();
+        if ("morning".equals(nudge)) return isBetween(now, morningHour, eveningHour);
+        if ("evening".equals(nudge)) return isBetween(now, eveningHour, morningHour);
+        return true;
+    }
+
+    private static boolean isBetween(int hour, int start, int end) {
+        return start <= end ? hour >= start && hour < end : hour >= start || hour < end;
     }
 
     private static String bodyFor(List<String> messages) {
